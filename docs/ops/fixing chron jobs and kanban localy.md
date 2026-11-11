@@ -437,3 +437,19 @@ Live but NOT touched by this effort
   ~/.hermes/kanban.db               the board (backup pre-B2 exists)
   ~/.hermes/cron/jobs.json          job schedule incl. Topic digest truth source
 ```
+
+---
+
+## 8. Addendum 2026-11-11 — R7's second lane is retired (R8)
+
+This hand-off was written for the R7 world. Two of its facts are now stale; do not rebuild them.
+
+**1. `com.ops.ollama-2` (`:21434`) is retired.** It was booted out and `launchctl disable`d on 2026-11-11. The plist still exists with `RunAtLoad/KeepAlive=false` as a rollback option, but nothing listens on `:21434`. Do not re-enable it for capacity — see point 2.
+
+**2. The R7 premise was wrong for the installed build.** The §5 cheatsheet and §7 file map describe the second lane as necessary because "qwen35 arch does not support num_parallel slots". That was `ollama 0.40.14`. On `0.40.16` the same model loads with `n_slots = 3`, so **one** instance holds multiple 64K slots. R7 ran `:11434` at `OLLAMA_NUM_PARALLEL=3` (21.66 GiB, 12 GiB of it KV) plus `:21434` at one slot (11.8 GiB) — ~33.5 GB and swap on a 64 GB Mac — to buy three slots that one instance could have served alone.
+
+**3. What runs now.** `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_CONTEXT_LENGTH=65536`, one `fleet_proxy` lane, no `:21434`, no mmproj blob. Measured: `n_ctx=65536`, `n_slots=1`, KV `4096 MiB`, `ollama ps` **11.44 GiB** (was 21.66). Hermes still gets 64K per request.
+
+**4. The env lesson got sharper.** The original note says "Electron keeps its env snapshot at app launch; a serve-only respawn does not pick up launchd env" — true, and the missing half is that `open -a` takes the **calling shell's** environment, whose `OLLAMA_NUM_PARALLEL` outranks `launchctl setenv`. `ops/bin/ollama-env-apply.sh` now exports the target values itself before launching; if you write another helper that starts Ollama, do the same or it will silently assert whatever the caller exported.
+
+**5. Where to look instead.** `docs/ops/ollama-serving-runbook.md` (layout, memory tables, verification checklist, capacity changes, rollback) and `docs/ops/2026-11-11-operations-report.md` §10 (the applied change and its measurements). Everything else in this document — the B-phase, the gate, the batteries, the hermeticity rules — is unchanged.

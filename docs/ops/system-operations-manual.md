@@ -1,9 +1,10 @@
 # System Operations Manual — Migration, Team, Compliance, Communication
 
-> Version: 1.4 · 2026-10-11 · Owner: A. Nahrgang
+> Version: 1.5 · 2026-11-11 · Owner: A. Nahrgang
 > This is the handbook for running, extending, migrating and certifying the platform.
 > Model policy locked: `ternary-bonsai-2-27b:q2_0` (Ollama `:11434`, proxied to `:8555`, unified primary+fallback+aux) — see [model-policy.md](./model-policy.md) + `ops/config/model.env`. Qwen fleet (llama.cpp `:8555`) retired 2026-10-11.
-> Deep-dive companions: [server-migration-runbook.md](./server-migration-runbook.md) (command-level) · [co-founder-onboarding.md](./co-founder-onboarding.md) · [test-suite.md](./test-suite.md) · [model-policy.md](./model-policy.md)
+> Serving layout since 2026-11-11: **one Ollama serve, one 64K slot** (`OLLAMA_NUM_PARALLEL=1`, `n_slots=1`, KV 4096 MiB, ≈11.4 GiB resident) — see [ollama-serving-runbook.md](./ollama-serving-runbook.md). The `:21434` second lane is retired.
+> Deep-dive companions: [server-migration-runbook.md](./server-migration-runbook.md) (command-level) · [co-founder-onboarding.md](./co-founder-onboarding.md) · [test-suite.md](./test-suite.md) · [model-policy.md](./model-policy.md) · [ollama-serving-runbook.md](./ollama-serving-runbook.md)
 
 ---
 
@@ -22,7 +23,7 @@ One governed platform where **humans and AI agents collaborate visibly**: every 
    Buzz desktop           │      │            dashboard :9119 (loopback)           │
                           │      │                                                 │
    Night agents ──────────│─►  Ollama PRIMARY ternary-bonsai-2-27b:q2_0 :11434 (24/7)             │  ← ternary-bonsai-2-27b:q2_0 (Q2_0 ternary, locked 2026-11-03)
-   (launchd fleet)        │    Proxied to :8555 via gemma-server.sh                │  ← unified same-model fallback
+   (launchd fleet)        │    Proxied to :8555 (1 lane, 1 slot)                  │  ← unified same-model fallback
                           │      │                                                 │
                           ├──► Twenty CRM :3000 (+ staging :3100)                  │
                           └──► Buzz relay :3010 (self-hosted; channels+audit log)  │
@@ -31,7 +32,7 @@ One governed platform where **humans and AI agents collaborate visibly**: every 
    Policies & registers (source of truth): git repo ~/hermes-workspace/docs/ops/  │
    Model policy: ops/config/model.env + docs/ops/model-policy.md                  │
 ```
-> **Model:** 24/7 unified fleet — `ternary-bonsai-2-27b:q2_0` served by Ollama on `:11434` proxied to `:8555` (primary + fallback + all auxiliary + delegation). Served via `ops/bin/gemma-server.sh`; see `docs/ops/port-registry.md`.
+> **Model:** 24/7 unified fleet — `ternary-bonsai-2-27b:q2_0` served by Ollama on `:11434` proxied to `:8555` (primary + fallback + all auxiliary + delegation). Served via `ops/bin/primary-model-server.sh` (formerly `gemma-server.sh`); one 64K decode slot, ≈11.4 GiB resident. See `docs/ops/port-registry.md` + `docs/ops/ollama-serving-runbook.md`.
 
 ### Achieved capabilities
 | Capability | Status |
@@ -124,9 +125,9 @@ Incident: after Qwen :8555 → Gemma migration (2026-09-04), `ops-status.sh` sti
 **2026-11-03:** Migrated from gemma4:12b to ternary-bonsai-2-27b:q2_0 (prism-ml/Ternary-Bonsai-2-27B-gguf, Q2_0 ternary) as primary model. Updated all configs, profiles, scripts, and docs.
 
 **Where to look first (in order):**
-1. `ops/bin/ops-status.sh` — canonical 1-line summary: `OK primary ternary-bonsai-2-27b:q2_0 (http://127.0.0.1:8555/v1)` or `WARN primary DOWN — fallback OK`. If it prints `DOWN gemma :8555 primary server`, the Ollama proxy is not running — `ops/bin/gemma-server.sh start`.
+1. `ops/bin/ops-status.sh` — canonical 1-line summary: `OK primary ternary-bonsai-2-27b:q2_0 (http://127.0.0.1:8555/v1)` or `WARN primary DOWN — fallback OK`. If it prints `DOWN gemma :8555 primary server`, the Ollama proxy is not running — `ops/bin/primary-model-server.sh start` (formerly `gemma-server.sh`).
 2. `ops/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0 --completion` — proves model identity + completion, not just `/models` list.
-3. `ops/bin/test-fleet-gemma.sh` — fleet smoke (endpoints, pre-night, profiles, board). Runs in ~90 s, no 45-min LLM crawl. If it is GREEN, fleet is ready for next window; if RED, read FAIL lines for direct `rc=` + `tail` excerpt.
+3. `ops/bin/test-fleet-primary.sh` (formerly `test-fleet-gemma.sh`) — fleet smoke (endpoints, pre-night, profiles, board). Runs in ~90 s, no 45-min LLM crawl. If it is GREEN, fleet is ready for next window; if RED, read FAIL lines for direct `rc=` + `tail` excerpt.
 4. `ops/run/scheduler.log` (launchd fleet) + `ops/run/pre-night.log` + `ops/run/post-night.log` — per-agent `PASS … → docs/ops/research/<date>-<agent>.md` or `FAIL <agent> <reason> rc=`. Night window is `00:00–06:30` (except `fleet-health 06:15`).
 5. `~/.hermes/kanban.db` via `ops/bin/kanban.sh list` — board lanes `queued|ready|running|blocked|done`. Boards `blocked` with `browser-harness daemon failed` or `Unable to find the mechanism to fetch` indicate the Hermes gateway dispatcher race (pre-2026-09-05 `ready` → now `backlog/queued` until runner promotes). See `remediation-2026-09-05-gemma.md` §3.
 6. `ops/run/<agent>.log` + `docs/ops/research/<date>-<agent>.md` — digest file is source of truth; Buzz `BUZZ-WARN no channel UUID` is file-only fallback, not failure.
@@ -135,16 +136,29 @@ Incident: after Qwen :8555 → Gemma migration (2026-09-04), `ops-status.sh` sti
 **Standard recovery:**
 ```bash
 hermes gateway restart          # after any ~/.hermes/config.yaml edit (stale modules warning)
-ops/bin/gemma-server.sh status  # primary server on :8555 (start if down: ops/bin/gemma-server.sh start)
+ops/bin/primary-model-server.sh status  # primary server on :8555 (start if down: same, `start`)
 ops/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0 --completion
-ops/bin/test-fleet-gemma.sh     # fleet smoke, ~90s
+ops/bin/test-fleet-primary.sh   # fleet smoke, ~90s
 FORCE=1 ops/bin/pre-night-check.sh
 FORCE=1 ops/bin/run-fleet-health.sh  # publishes latest health md
 ```
-If the `:8555` primary ever dies mid-window: `ops/bin/gemma-server.sh start` (locks + ctx ladder handle restarts; see `model-policy.md §5`).
+If the `:8555` primary ever dies mid-window: `ops/bin/primary-model-server.sh start` (locks + ctx ladder handle restarts; see `model-policy.md §5`).
 
-**Ollama proxy recovery:** under sustained load the Ollama backend can hit connection drops — the proxy then still serves `/v1/models` but streaming may fail. `gemma-server.sh start` now probes a real completion (not just `/v1/models`); if serving-but-not-completing it auto-restarts the proxy. Symptom in `ops/run/gemma-8555.log`: `Connection closed` from aiohttp.
+**Ollama proxy recovery:** under sustained load the Ollama backend can hit connection drops — the proxy then still serves `/v1/models` but streaming may fail. `primary-model-server.sh start` now probes a real completion (not just `/v1/models`); if serving-but-not-completing it auto-restarts the proxy. Symptom in `ops/run/primary-8555.log`: `Connection closed` from aiohttp.
 
 **"API server disconnected" / tailnet recovery (2026-09-19, recurring — 2nd incident):** hermes `api_server` is bound to tailnet IP `100.85.50.87:8642` (`API_SERVER_HOST` in `~/.hermes/.env`). If **Tailscale is stopped** the bind fails at gateway start: `Could not bind 100.85.50.87:8642` + `✗ api_server failed to connect` → the hermes UI/CLI reports "API server disconnected". Recovery: start Tailscale (`open -a Tailscale`, or auto via launchd `com.ops.tailscale-alive` RunAtLoad/5-min guard) → `hermes gateway restart` → verify `lsof -nP -iTCP:8642 -sTCP:LISTEN` bound. Guards now flag it: `ops-status.sh` (`tailnet / api_server` line) + fleet-health L1 (`health.json:tailnet`). Related distinct MCP issue seen in the same log (not the cause): `linear` OAuth parked (non-interactive) — re-auth with `hermes mcp login linear`.
 
 Full forensic write-up: `docs/ops/remediation-2026-09-05-gemma.md`.
+## 9. Ollama serving layout — one instance, one 64K slot (2026-11-11)
+
+The fleet is served by **one** Ollama instance. Full detail, memory tables, verification commands and rollback live in [ollama-serving-runbook.md](./ollama-serving-runbook.md); this is the operator summary.
+
+**Shape.** `:11434 ollama serve` (`OLLAMA_NUM_PARALLEL=1`, `OLLAMA_CONTEXT_LENGTH=65536`) → `llama-server -c 65536 -np 1` → `ternary-bonsai-2-27b:q2_0`; `:8555 fleet_proxy.py` exposes a single `upstream-app` lane. Resident footprint ≈ **11.4 GiB** (`ollama ps`), of which 4 GiB is the KV cache and ~7.6 GB the model.
+
+**Why it changed.** Until 2026-11-11 the host ran two serves: `:11434` with `OLLAMA_NUM_PARALLEL=3` (21.66 GiB, 12 GiB of it KV) and `:21434` with one slot (11.8 GiB). That is ~33.5 GB and it pushed the 64 GB Mac into swap (`vm.swapusage used ≈ 3.4–5.1 GB`). The R7 rationale — "qwen35 does not support num_parallel slots" — came from Ollama 0.40.14; on 0.40.16 the log shows `n_slots=3` and one instance serves three 64K slots, so the second instance only duplicated weights and KV. `:21434` and `com.ops.ollama-2` are retired (plist kept, disabled, for rollback).
+
+**The 8.6 GB question.** There is one model: the Prism `Q2_0` GGUF, 7,626,008,928 bytes (7.63 GB). The remembered 8.6 GB is the *download bundle* — that GGUF plus the 0.93 GB BF16 vision projector, which Ollama never loaded and which was deleted on 2026-11-11 (no image input needed; re-fetch with `hf download prism-ml/Ternary-Bonsai-2-27B-gguf --include "Ternary-Bonsai-2-27B-mmproj-BF16.gguf"` if that changes).
+
+**The env trap that cost three failed restarts.** Slot count is decided by four layers, and `launchctl setenv` is the *weakest*: `open -a` hands the calling shell's environment to Ollama.app, and the Electron/runningboard job stores that snapshot and outranks the GUI-domain value. A shell still exporting `OLLAMA_NUM_PARALLEL=3` therefore produces a 3-slot server however often you call `launchctl setenv … 1`, and restarting only `ollama serve` re-uses the snapshot. `ops/bin/ollama-env-apply.sh` now exports `OLLAMA_NUM_PARALLEL`/`OLLAMA_CONTEXT_LENGTH` itself, quits the Electron main, and relaunches the whole app. Never "fix" the slot count by restarting just the serve.
+
+**When to add capacity.** Only if a second request is visibly waiting minutes behind the first: run `bash ops/bin/ollama-env-apply.sh 2` (≈15.4 GiB) and persist the argument in both copies of `com.ops.ollama-env.plist`. Do not re-enable `:21434` — one instance shares the weights, a second instance duplicates them. Hermes needs **at least 64K per request**; 64K is what is served. `262,144` is the model's native maximum (`n_ctx_train`), not a setting, and 128K/256K only raise the KV reservation (8/16 GiB per slot) without making short prompts slower.

@@ -79,7 +79,7 @@
 
 ### 2.4 Services
 
-All core endpoints respond: workspace `:3001` (200), dashboard `:9119` (200), Twenty `:3000` (200), Buzz relay `:3010` (200), primary model `:8555` and Ollama `:11434`/`:21434` (200/404 root = alive), gateway `:8642` (404 root = alive). The Nov 9 post-night FAIL was a transient gateway/dashboard outage that recovered.
+All core endpoints respond: workspace `:3001` (200), dashboard `:9119` (200), Twenty `:3000` (200), Buzz relay `:3010` (200), primary model `:8555` and Ollama `:11434`/`:21434` (200/404 root = alive; `:21434` was retired later the same day, see §10), gateway `:8642` (404 root = alive). The Nov 9 post-night FAIL was a transient gateway/dashboard outage that recovered.
 
 ---
 
@@ -207,7 +207,7 @@ chief-of-staff fails independently:
 
 ### P0 — break the cascade (this week)
 1. **Fix the synth/model mismatch.** Either point `synth.py` at a non-reasoning synthesis model, or relax the `RE_PLAN` guard and set an explicit "final answer only" system prompt. This alone clears 3 of 5 failing jobs.
-2. **Raise / split the distiller timeout** (or run AI-Protect and KRITIS South sequentially on the second lane `:21434`). They currently fight for the same single decode slot.
+2. **Raise / split the distiller timeout** (or run AI-Protect and KRITIS South sequentially). They currently fight for the same single decode slot. ~~Use the second lane `:21434`~~ — that lane was retired in §10; if concurrency is genuinely needed, raise `OLLAMA_NUM_PARALLEL` on `:11434` instead.
 3. **Decouple the gate.** KRITIS distiller failures should not block unrelated intel agents. Scope the gate per lane, or run intel agents with `FORCE=1` while the distillers are repaired.
 4. **Restore `ops/run/chief-of-staff.prompt`** and fix the `rc=130` gateway backoff path.
 5. **Repair `Regional_Sync_WestCentral.csv`** and strip ANSI escapes from the three affected notes.
@@ -239,7 +239,7 @@ Model facts (`ollama show`):
 - Architecture `qwen35`, 26.9B params, Q2_0, 262k native context (served at 65536).
 - Capabilities: `completion`, `tools`, `thinking`.
 - GGUF chat template supports `enable_thinking` (bool) and `reasoning_effort` = `xhigh` (default) | `medium` | `low`.
-- Runtime: Ollama **0.40.16** (`:11434`) / **0.40.14** (`:21434`), Apple M2 Max, 64 GB RAM.
+- Runtime: Ollama **0.40.16** (`:11434`) / **0.40.14** (`:21434` — retired 2026-11-11, see §10), Apple M2 Max, 64 GB RAM.
 
 ### Working controls
 
@@ -380,4 +380,17 @@ Swap was `used = 5123.94M` before the restart and `used = 4963.94M` shortly afte
 - **64K preserved:** `n_ctx_seq = 65536` per request, which is the Hermes requirement. The 262,144 figure is only `n_ctx_train`.
 - **mmproj is safe to re-fetch:** `hf download prism-ml/Ternary-Bonsai-2-27B-gguf --include "Ternary-Bonsai-2-27B-mmproj-BF16.gguf"` restores it if vision is ever needed.
 - **Rollback:** `launchctl enable gui/501/com.ops.ollama-2 && launchctl bootstrap gui/501 ~/Library/LaunchAgents/com.ops.ollama-2.plist`, restore the second lane dict in `fleet_proxy.py`, and run `bash ops/bin/ollama-env-apply.sh 3`.
-- **When to revisit:** if the 01:30–06:15 fleet visibly queues (second request waiting > a few minutes behind the first), raise `OLLAMA_NUM_PARALLEL` to 2 on the same instance (≈17.7 GB) rather than re-enabling a second serve. CIKI: `ollama ps` after the first request shows the new size.
+- **When to revisit:** if the 01:30–06:15 fleet visibly queues (second request waiting > a few minutes behind the first), raise `OLLAMA_NUM_PARALLEL` to 2 on the same instance (≈17.7 GB) rather than re-enabling a second serve. Check: `ollama ps` after the first request shows the new size.
+
+### 10.5 Documentation updated
+
+| Doc | What it now says |
+|---|---|
+| [`ollama-serving-runbook.md`](ollama-serving-runbook.md) | **new** — layout, model identity checks, memory/KV tables, env precedence trap, verification checklist, capacity changes, rollback, troubleshooting, timeline |
+| [`model-policy.md`](model-policy.md) | 2026-11-11 note: one instance, one 64K slot, ~11.4 GiB; links the runbook |
+| [`system-operations-manual.md`](system-operations-manual.md) | v1.5 — serving line in the header, §9 operator summary (shape, why it changed, the 8.6 GB question, the env trap, when to add capacity); `gemma-server.sh`/`test-fleet-gemma.sh` references updated to `primary-model-server.sh`/`test-fleet-primary.sh` |
+| [`port-registry.md`](port-registry.md) | `:11434` row carries the slot/context/resident numbers, `:21434` added as RETIRED, `:8555` marked single-lane |
+| [`remediation-2026-11-04-cron-integrity.md`](remediation-2026-11-04-cron-integrity.md) | new §10 "R8 — R7 superseded" (why the 0.40.14 finding expired, what the env agent actually tripped on, capacity policy) |
+| [`fixing chron jobs and kanban localy.md`](fixing%20chron%20jobs%20and%20kanban%20localy.md) | new §8 addendum — lane 2 retired, do not rebuild it, env lesson extended, pointer to the runbook |
+| [`test-log.md`](test-log.md) | row `2026-11-11 R8` with the verification evidence |
+| `CHANGELOG.md` | Unreleased → Changed bullet with the same measurements |

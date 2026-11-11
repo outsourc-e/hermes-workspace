@@ -370,3 +370,19 @@ by a successful 21:00 run before the window even matters. Risk to watch: if
 tonight's 21:00 digest fails again, a fresh acute lands close enough to
 midnight to close tonight's 00–06 window again (delivery-only job; watch
 `ops/run/*.log`).
+
+---
+
+## 10. R8 — R7 superseded: one instance, one 64K slot (2026-11-11)
+
+**Status:** the dual-lane plane described in §3.3 and §5 item 3 is retired. It was not wrong for what it measured — it was measured on the wrong Ollama build.
+
+**What invalidated R7.** R7 concluded "qwen35 refuses parallel slots" from `ollama 0.40.14` (`architecture qwen35 does not support parallel requests`, `n_slots=1`). On `0.40.16` the same model loads with `n_slots = 3`, `n_ctx = 196608`, `n_ctx_seq = 65536` — a single serve really does hold three 64K slots. So the second instance (`:21434`) was buying nothing but a duplicated weights mapping and a second 4 GiB KV cache. Measured cost of the R7 layout: `:11434` 21.66 GiB + `:21434` 11.8 GiB ≈ 33.5 GB resident, with `vm.swapusage used` at 3.4–5.1 GB of a 6 GB pool on a 64 GB Mac.
+
+**What R8 does.** One serve on `:11434`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_CONTEXT_LENGTH=65536`, one lane in `fleet_proxy.py`. Measured resident: **11.44 GiB** (`ollama ps`), runner `-c 65536 -np 1`, KV `4096.00 MiB`, `n_slots = 1`. `:21434` booted out and `launchctl disable`d; `com.ops.ollama-2.plist` keeps `RunAtLoad/KeepAlive=false` for rollback. The unused 0.93 GB BF16 mmproj was deleted (no vision input required).
+
+**Why the env agent kept "failing" while `launchctl getenv` was already 1.** `open -a` hands the **calling shell's** environment to Ollama.app, and the Electron/runningboard job snapshots it at app launch; the job's own `environment` block outranks the inherited GUI-domain value. A terminal that still exported `OLLAMA_NUM_PARALLEL=3` therefore re-created a 3-slot server on every restart, and a serve-only respawn re-used the same snapshot. `ollama-env-apply.sh` now exports `OLLAMA_NUM_PARALLEL`/`OLLAMA_CONTEXT_LENGTH` before launching and restarts the whole app; `com.ops.ollama-env` was re-bootstrapped so its stored argument is `1` instead of the stale `3`.
+
+**Where R7's machinery survives.** `ollama-env-apply.sh` + `com.ops.ollama-env.plist` are still the enforcement (now asserting 1, with a restart drill), `fleet_proxy.py` is still the client entrypoint (single lane, least-in-flight, pre-response retry, `/health`), and `com.ops.ollama-context.plist` still pins 65536.
+
+**Capacity policy from here.** Add slots in the one instance (`OLLAMA_NUM_PARALLEL=2`, ≈15.4 GiB at 64K) only if a second request is observed waiting minutes behind the first. Do not re-enable the second serve for capacity. Full operator detail: [`ollama-serving-runbook.md`](./ollama-serving-runbook.md).
