@@ -7,11 +7,11 @@
   <array>
     <string>/bin/bash</string>
     <string>/Users/andreasnahrgang/hermes-workspace/ops/bin/ollama-env-apply.sh</string>
-    <string>3</string>
+    <string>1</string>
   </array>
   <key>RunAtLoad</key><true/>
   <key>StartInterval</key><integer>1805</integer>
-  <key>Comment</key><string>R7: keeps OLLAMA_NUM_PARALLEL=3 in the Aqua launchd env (R6 lesson — the last unsupervised process now also has supervision). Restarts Ollama.app once if the live serve lacks the var.</string>
+  <key>Comment</key><string>2026-11-11: keeps OLLAMA_NUM_PARALLEL=1 in the Aqua launchd env. One 64K slot (~13 GB resident) replaces the 3-slot fan-out (12 GiB KV, swap). Raise only if queueing is observed.</string>
   <key>StandardOutPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-env.log</string>
   <key>StandardErrorPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-env.log</string>
 </dict>

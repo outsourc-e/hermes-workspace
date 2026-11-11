@@ -1,6 +1,12 @@
 #!/bin/bash
-# ollama-env-apply.sh — R7 (remediation-2026-11-04 §3.3): raise the single decode
-# lane (head-of-line blocking) by serving Ollama with OLLAMA_NUM_PARALLEL=3.
+# ollama-env-apply.sh — keep the local Ollama serve at ONE decode slot.
+#
+# 2026-11-11: reverted the R7 OLLAMA_NUM_PARALLEL=3 fan-out. Ollama 0.40.16
+# does support qwen35 slots (the 0.40.14 "architecture does not support
+# parallel requests" limitation is gone), but three 64K slots cost 12 GiB of
+# KV cache and pushed the 64 GB Mac into swap. One 64K slot is ~13 GB resident
+# and matches the actual Hermes workload. Raise the count only if queueing is
+# observed (see docs/ops/2026-11-11-operations-report.md §9).
 #
 # Why this script: the running server is Ollama.app's GUI-spawned `ollama serve`
 # (unsupervised besides the app). Env vars only take effect at server start, so
@@ -12,13 +18,22 @@
 # Side effect of a restart: interactive `ollama run` CLI carts are dropped (they
 # reconnect trivially). Nothing scheduled depends on :11434 continuity.
 #
-# Usage: ollama-env-apply.sh [parallel-count]   (default 3)
+# Usage: ollama-env-apply.sh [parallel-count]   (default 1)
 # Exit 0 PASS / 1 FAIL. Log: ops/run/ollama-env.log
 set -u
-VAL="${1:-3}"
+VAL="${1:-1}"
+CTX="${OLLAMA_CONTEXT_LENGTH_TARGET:-65536}"
 LOG="${OLLAMA_ENV_LOG:-$(cd "$(dirname "$0")/../run" 2>/dev/null && pwd)/ollama-env.log}"
 PORT=11434
 log(){ echo "[$(date +%F_%T)] $*" >> "$LOG"; }
+
+# 2026-11-11: `open -a` hands the CALLING shell's environment to the app, and
+# the Ollama Electron main (runningboard job) snapshots it at launch. If this
+# script is run from a shell that still exports OLLAMA_NUM_PARALLEL=3, the app
+# (and the serve it spawns) inherits 3 no matter what launchctl setenv says.
+# Export the target values here so every (re)launch is self-consistent.
+export OLLAMA_NUM_PARALLEL="$VAL"
+export OLLAMA_CONTEXT_LENGTH="$CTX"
 
 log "--- ollama-env-apply start (target OLLAMA_NUM_PARALLEL=$VAL) ---"
 launchctl setenv OLLAMA_NUM_PARALLEL "$VAL" || { log "FAIL launchctl setenv"; exit 1; }

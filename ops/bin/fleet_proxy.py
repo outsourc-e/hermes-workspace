@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # fleet_proxy.py — :8555 OpenAI-compatible passthrough onto the local Ollama fleet.
 #
-# R7 (2026-11-06): dual upstream lanes. The ternary-bonsai/qwen35 architecture
-# does not support ollama num_parallel slots ("model architecture does not
-# currently support parallel requests", ollama 0.40.14) — a single serve is
-# stuck at n_slots=1 and one 50-min decode head-of-line-blocks the whole fleet
-# (remediation-2026-11-04 §3.3). Capacity therefore comes from TWO supervised
-# serve instances (:11434 Ollama.app + :21434 com.ops.ollama-2 KeepAlive), and
-# this proxy fans requests out over the least-loaded lane.
+# 2026-11-11: single upstream lane. Ollama 0.40.16 does serve qwen35 with
+# num_parallel slots (the 0.40.14 "architecture does not support parallel
+# requests" limitation is gone), but the fleet now runs ONE 64K slot
+# (~13 GB resident) instead of the R7 3-slot + second-instance fan-out that
+# cost ~33 GB and pushed the 64 GB Mac into swap. Capacity is added by raising
+# OLLAMA_NUM_PARALLEL on this one instance if queueing is observed, not by
+# duplicating the model in a second serve.
 # - No client-visible API change (same models object, same streaming passthrough).
 # - Lane selection: least in-flight, health-aware (a lane that fails to connect
 #   is skipped while marked down; recovery is probed in the background).
-# - If the first-choice lane rejects the CONNECT/first-byte, the request is
-#   retried once on the other lane. Mid-stream failures are not replayed.
-# R6 lesson: both upstreams are supervised so a killed lane respawns.
+# - If the lane rejects the CONNECT/first-byte, the request is retried once.
+#   Mid-stream failures are not replayed.
+# R6 lesson: the upstream is supervised so a killed lane respawns.
 import json
 import time
 from aiohttp import web, ClientSession, ClientTimeout
@@ -21,7 +21,6 @@ from aiohttp import web, ClientSession, ClientTimeout
 MODEL = "ternary-bonsai-2-27b:q2_0"
 LANES = [
     {"url": "http://127.0.0.1:11434", "name": "upstream-app", "inflight": 0, "down_until": 0.0},
-    {"url": "http://127.0.0.1:21434", "name": "upstream-lane2", "inflight": 0, "down_until": 0.0},
 ]
 LANE_DOWN_SEC = 45.0  # after a connect failure, skip the lane for this long
 

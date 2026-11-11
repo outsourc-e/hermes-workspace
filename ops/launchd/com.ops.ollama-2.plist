@@ -15,10 +15,10 @@
     <key>OLLAMA_NUM_PARALLEL</key><string>1</string>
     <key>OLLAMA_KEEP_ALIVE</key><string>-1</string>
   </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>RunAtLoad</key><false/>
+  <key>KeepAlive</key><false/>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>Comment</key><string>R7 lane 2: supervised second Ollama upstream on :21434 (qwen35 arch does not support num_parallel slots; capacity comes from two instances fanned out by fleet_proxy). Shares the read-only model store; KeepAlive applies the R6 supervision lesson to both fleet upstreams.</string>
+  <key>Comment</key><string>RETIRED 2026-11-11: one Ollama instance on :11434 now serves qwen35 slots (Ollama 0.40.16). The R7 second lane (:21434) duplicated the model/KV and is kept disabled for rollback only. Re-enable with launchctl enable + bootstrap if the single instance ever needs a second independent upstream.</string>
   <key>StandardOutPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-2.log</string>
   <key>StandardErrorPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-2.log</string>
 </dict>
