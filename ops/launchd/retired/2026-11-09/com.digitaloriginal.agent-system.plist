@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.digitaloriginal.agent-system</string>
+    
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/andreasnahrgang/Qwen3-Coder/digitaloriginal-marketplace/scripts/dashboard-monitor.sh</string>
+        <string>start</string>
+    </array>
+    
+    <key>RunAtLoad</key>
+    <true/>
+    
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    
+    <key>StandardOutPath</key>
+    <string>/Users/andreasnahrgang/Qwen3-Coder/digitaloriginal-marketplace/logs/launchagent.log</string>
+    
+    <key>StandardErrorPath</key>
+    <string>/Users/andreasnahrgang/Qwen3-Coder/digitaloriginal-marketplace/logs/launchagent-error.log</string>
+    
+    <key>WorkingDirectory</key>
+    <string>/Users/andreasnahrgang/Qwen3-Coder/digitaloriginal-marketplace</string>
+    
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+        <key>NODE_ENV</key>
+        <string>development</string>
+    </dict>
+    
+    <key>StartInterval</key>
+    <integer>60</integer>
+    
+    <key>ThrottleInterval</key>
+    <integer>60</integer>
+</dict>
+</plist>

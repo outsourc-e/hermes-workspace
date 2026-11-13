@@ -254,17 +254,108 @@ Cost of rollback: ~33 GB resident again (see §3) and renewed swap pressure.
 | `ollama ps` shows 21.66 GiB with one visible model | 3 slots (`n_ctx=196608` in the log is 3 × 65536, not one big context) | `ollama-env-apply.sh 1` |
 | `:21434` connection refused | retired on purpose | expected; re-enable only per §7 |
 | `:8555` serves `/v1/models` but streams fail | Ollama connection drop under load | `ops/bin/primary-model-server.sh start` (probes a real completion, not just `/v1/models`) |
-| Model unloads between jobs | default `OLLAMA_KEEP_ALIVE=5m` | acceptable at 11.4 GiB; set `OLLAMA_KEEP_ALIVE=-1` only if cold-load cost matters |
+| Model unloads between turns | `OLLAMA_KEEP_ALIVE` not `-1` in the live serve env | run `ops/bin/ollama-env-apply.sh` (restarts the app); `ollama ps` must say `Forever` |
 | `content` empty, `finish_reason: length` | reasoning phase ate `max_tokens` | raise `max_tokens` (≥300) or disable thinking (`--think=false` / `reasoning_effort: none`, see operations report §9) |
 
 Logs: `~/.ollama/logs/server.log` (serve + runner), `ops/run/ollama-env.log`
 (env agent), `ops/run/primary-8555.log` (proxy), `ops/run/ollama-2.log`
 (retired lane).
 
-## 9. Timeline
+## 9. Single-slot scheduling discipline (2026-11-12)
+
+One slot means every model job must be serialised by the **clock**, not by luck.
+Interval schedules (`every 720m`) were anchored to job creation time and drifted
+into the same minute; both distillers landed at 15:50 and 04:50 and queued
+behind each other. All model jobs now run on fixed cron expressions / launchd
+`StartCalendarInterval`, with a slot at least as long as the job's internal
+timeout.
+
+```
+00:05/12:05 KRITIS East · 00:30/12:30 KRITIS West · 00:55/12:55 AI-Protect vacuum
+01:00/13:00 AI-Protect distill · 01:15/13:15 KRITIS South vacuum
+01:18/13:18 KRITIS South distill · 01:40 pre-night · 01:50 competitor-scout
+02:35 customer-watcher · 03:20 product-intel · 04:05 partner-radar
+04:50 Shadow AI Update · 05:05 Lusha · 05:15 chief-of-staff
+06:15 fleet-health · 06:45 post-night · 07:05 cache-purge · 14:15 day-catch-up
+21:00 Topic digest · Sun 13:40 KRITIS master · Sun 22:30/22:45 Shadow AI weekly
+```
+
+**The Mac must stay awake.** AC idle sleep is 1 minute; a research turn is 1–4
+minutes, so sleep lands *inside* the request. Hermes tolerates the wall-clock
+gap, but the session turn lease expires and the turn aborts
+(`interrupted_during_api_call(session_turn_lease_lost)`, CLI exit 130). On
+2026-11-14 that alone cost competitor-scout (twice), partner-radar and
+chief-of-staff. `ops/bin/night-power.sh start 21600` holds
+`caffeinate -i -s -t 21600`; `com.ops.night-power` (01:35, 6 h) and
+`com.ops.day-power` (14:10, 170 min) start it, and `pre-night-check.sh` step
+`[0b/7]` asserts it. Check with `ops/bin/night-power.sh status` —
+`pmset -g` must read `sleep … (sleep prevented by … caffeinate …)`.
+
+**Nothing else may spawn fleet sessions.** `kanban.dispatch_profiles: []` in
+`~/.hermes/config.yaml` is fail-closed: the gateway keeps reconciling and
+notifying, but claims no cards. Before that, a `night-run:` card whose runner
+was interrupted got reconciled to `ready`, claimed by the dispatcher, spawned as
+a second `hermes -p <profile>` session, and then left `ready` for another
+attempt — two model sessions racing for one slot.
+
+**Turn budgets are part of the schedule.** A slot is only honoured if the job
+also bounds its own tool calls: one prefill of a 20–60K context costs 1–4 min, so
+a "check six pages per company" methodology needs more than an hour regardless
+of the watchdog. The four research templates carry hard caps (8 tool calls;
+product-intel 12 LIGHT / 16 DEEP) and must emit a partial sourced digest instead
+of continuing. When a slot is still too small, cut turns — never widen the slot
+into the next job's start.
+
+Full budgets and rollback: `docs/ops/2026-11-12-reasoning-timeout-remediation.md`.
+`ops/bin/test-ops-schedules.sh` OS09 pins the launchd half of the table and
+checks repo/installed parity, so it cannot drift silently.
+
+### Orphan workers
+
+`kill $H_PID` in a runner only kills the `hermes` CLI. The actual inference runs
+in `agent.managed_worker`, whose parent is the gateway, so it survives the
+watchdog. On 2026-11-12 two such workers (4 h 38 m and 3 h 38 m old) held the
+slot and issued 50–63K-token requests while every scheduled job queued.
+
+Three layers now prevent that:
+
+| Layer | Mechanism |
+|---|---|
+| Soft deadline | `hermes chat --run-budget <timeout-300>` — a one-time wrap-up notice at 80 % plus `cap_to_run_budget` (each implicit request timeout ≤ max(60 s, 50 % of remaining)). A model that ignores the notice can overshoot, so this reduces the chance of an orphan rather than guaranteeing none |
+| Post-failure reap | `ops/bin/worker-reaper.sh <profile> 0` after any non-zero attempt |
+| Pre-flight gate | `pre-night-check.sh` step 5/7 reaps workers > 1 h, then **fails** if any live worker remains |
+
+Reaper is deliberately narrow: only `agent.managed_worker`, only when the
+process env has `HERMES_HOME=~/.hermes/profiles/<profile>`, and only above the
+requested age. It never touches the `hermes` CLI, the gateway, or another
+profile. Inspect with:
+
+```bash
+ops/bin/worker-reaper.sh chief-of-staff 0 --dry-run   # what would die
+ops/bin/worker-reaper.sh chief-of-staff 3600           # kill >1h
+```
+
+Diagnose a wedged lane with `ollama ps` + `lsof -nP -i :11434 | grep ESTABLISHED`
+— an established connection with no matching scheduled job is an orphan.
+
+### Keep the model resident (2026-11-13)
+
+`OLLAMA_KEEP_ALIVE` is now `-1` (set by `ops/bin/ollama-env-apply.sh`, re-asserted
+by `com.ops.ollama-env`), not the 5 min default. Measured reason: a research
+agent spends 2–4 min per tool turn, so the 5 min timer expired **between** turns
+of a single run. Each expiry cost a ~100 s reload plus a fresh prefill of the
+20–60K context, and with queued siblings the prefill degraded to ~7 tok/s —
+enough to consume a 35 min slot on its own. The model is the 24/7 fleet model, so
+it is resident anyway; holding it costs ~12 GB (the single-slot figure), not the
+12 GiB KV fan-out that `NUM_PARALLEL=3` cost.
+
+Verify: `ollama ps` shows `UNTIL = Forever`; `ps eww -p $(pgrep -f 'ollama serve') | tr ' ' '\n' | grep OLLAMA_`. Honestly note in the acceptance doc: resident memory is ~12 GB even while idle.
+
+## 10. Timeline
 
 | Date | Change |
 |---|---|
 | 2026-11-03 | Fleet migrated to `ternary-bonsai-2-27b:q2_0` (Prism `Q2_0`, 7.63 GB), served on `:11434`, proxied on `:8555` |
 | 2026-11-06 | R7: `OLLAMA_NUM_PARALLEL=3` + second serve on `:21434` + dual-lane `fleet_proxy` — based on the 0.40.14 "qwen35 does not support parallel requests" limitation |
 | 2026-11-11 | R8: consolidated to one serve, `NUM_PARALLEL=1`, single lane, mmproj deleted. Ollama 0.40.16 *does* serve qwen35 slots (`n_slots=3` observed), so the R7 rationale was stale; the 3 slots + second instance cost ~33.5 GB and swap |
+| 2026-11-12 | R9: reasoning off for all fleet jobs (`think:false` / `--reasoning none`), distiller 600 s/target with `num_predict=4000`, fixed non-overlapping timetable, per-profile orphan-worker reaper, `--run-budget` on every agent run |

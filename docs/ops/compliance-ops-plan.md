@@ -88,8 +88,8 @@ All three agents: run inside the night window, use web search, post structured d
 
 | Agent | Channel | Schedule | Mission | Guardrails |
 |---|---|---|---|---|
-| **competitor-scout** | `#competitors` | nightly 01:30 | Product/pricing/news/hiring changes of named competitors; weekly rollup Mon | Competitor list maintained in `ops/config/competitors.txt`; no purchases/trials of competitor products; cite sources |
-| **customer-watcher** | `#customers` | nightly 02:15 | News/funding/hiring/product signals for active accounts | **Company names/domains only in web queries — never contact-personal PII**; data sourced read-only from Twenty `companies` |
+| **competitor-scout** | `#competitors` | nightly 01:50 | Product/pricing/news/hiring changes of named competitors; weekly rollup Mon | Competitor list maintained in `ops/config/competitors.txt`; no purchases/trials of competitor products; cite sources |
+| **customer-watcher** | `#customers` | nightly 02:35 | News/funding/hiring/product signals for active accounts | **Company names/domains only in web queries — never contact-personal PII**; data sourced read-only from Twenty `companies` |
 | **partner-radar** | `#partners` | nightly 03:00 | Ecosystem/partner announcements, integration opportunities | Partner list in `ops/config/partners.txt`; same citation rule |
 
 Implementation: Hermes headless runs scheduled via launchd calling `ops/bin/run-night-agent.sh <agent>`; script enforces: pre-night check → correct window → lock file → run agent with agent-specific skill prompt → post digest → release lock. Digest format fixed (markdown sections: Changes / New signals / Needs-decision). All output also appended under `docs/ops/research/<date>-<agent>.md` for evidence trail.

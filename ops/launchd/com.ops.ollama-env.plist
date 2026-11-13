@@ -11,7 +11,7 @@
   </array>
   <key>RunAtLoad</key><true/>
   <key>StartInterval</key><integer>1805</integer>
-  <key>Comment</key><string>2026-11-11: keeps OLLAMA_NUM_PARALLEL=1 in the Aqua launchd env. One 64K slot (~13 GB resident) replaces the 3-slot fan-out (12 GiB KV, swap). Raise only if queueing is observed.</string>
+  <key>Comment</key><string>2026-11-11: keeps OLLAMA_NUM_PARALLEL=1 in the Aqua launchd env. One 64K slot (~13 GB resident) replaces the 3-slot fan-out (12 GiB KV, swap). Raise only if queueing is observed. 2026-11-13: also keeps OLLAMA_KEEP_ALIVE=-1 so a 2-4 min gap between agent tool turns does not unload the model mid-run (reload + re-prefill cost more than the slot).</string>
   <key>StandardOutPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-env.log</string>
   <key>StandardErrorPath</key><string>/Users/andreasnahrgang/hermes-workspace/ops/run/ollama-env.log</string>
 </dict>

@@ -15,17 +15,40 @@
 # fixes a 6-month-old phantom would just institutionalize a new failure mode.
 # Acute = run-level breakage within the freshness window.
 #
+# 2026-11-12 §scoping (owner decision): a global gate made the four research
+# agents collateral damage of the distiller pipeline — every distiller timeout
+# kept the gate shut and skipped competitor-scout / customer-watcher /
+# product-intel / partner-radar for two nights straight. Consumers now declare
+# their dependency scope:
+#   cron-gate.sh                 → all jobs (legacy, unchanged)
+#   cron-gate.sh --scope none    → only the snapshot freshness precondition
+#   cron-gate.sh --scope A,B     → only jobs whose name contains A or B
+# The snapshot itself must always be fresh; that is not scoped.
+#
 # Exit: 0 = open (claims allowed), 1 = closed, 2 = usage/gate-aborted internal.
 # Env override for hermetic tests: GATE_HEALTH_JSON=<fixture path>
 set -euo pipefail
 
 HEALTH_JSON="${GATE_HEALTH_JSON:-${HEALTH_OUT_DIR:-$HOME/hermes-workspace/ops/run/cron-health}/last-24h-health.json}"
+SCOPE="all"
 
-python3 - "$HEALTH_JSON" <<'PYEOF'
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --scope)   SCOPE="${2:-none}"; shift 2 ;;
+    --scope=*) SCOPE="${1#--scope=}"; shift ;;
+    -h|--help)
+      echo "usage: cron-gate.sh [--scope all|none|job1,job2]"
+      exit 0 ;;
+    *) echo "cron-gate.sh: unknown argument '$1' (usage: cron-gate.sh [--scope all|none|job1,job2])" >&2; exit 2 ;;
+  esac
+done
+
+python3 - "$HEALTH_JSON" "$SCOPE" <<'PYEOF'
 import json, os, sys
 from datetime import datetime
 
 path = sys.argv[1]
+scope = (sys.argv[2] or "all").strip()
 acute = []
 blocked_info = []
 
@@ -47,7 +70,16 @@ if age_min > 90:
     print(f"GATE closed reason=snapshot-stale age_min={age_min:.0f} (refresh: ops/bin/cron-health.sh)")
     sys.exit(1)
 
-for x in doc.get("jobs", []):
+jobs_all = doc.get("jobs", [])
+if scope.lower() == "all":
+    jobs = jobs_all
+elif scope.lower() == "none":
+    jobs = []
+else:
+    needles = [s.strip().lower() for s in scope.split(",") if s.strip()]
+    jobs = [x for x in jobs_all if any(n in (x.get("name") or "").lower() for n in needles)]
+
+for x in jobs:
     if not x.get("active", True):
         continue
     cad = x.get("cadence_minutes") or 10**9
@@ -72,9 +104,10 @@ if acute:
     print(f"GATE closed acute_jobs={len(acute)} *(within 24h window)* [{'; '.join(a[:90] for a in acute)}]")
     sys.exit(1)
 
-chronic = [x["name"] for x in doc.get("jobs", [])
+chronic = [x["name"] for x in jobs_all
            if x.get("verdict") == "fail" and x["name"] not in [n.split(":")[0] for n in acute]]
 fj = json.dumps(chronic, ensure_ascii=False)[:160]
-print(f"GATE open (0 acute; {len(chronic)} chronic artifact debt tracked for B2/follow-up: {fj})")
+scope_note = "" if scope.lower() == "all" else f" scope={scope}"
+print(f"GATE open (0 acute{scope_note}; {len(chronic)} chronic artifact debt tracked for B2/follow-up: {fj})")
 sys.exit(0)
 PYEOF

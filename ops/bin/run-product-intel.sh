@@ -101,8 +101,10 @@ fi
 # exit-8 it was unreachable and a kill -9'd run jammed the agent.
 if [ -f "$LOCK" ]; then find "$LOCK" -mmin +90 -exec rm -f {} \; 2>/dev/null || true; fi
 [ -e "$LOCK" ] && { echo "FAIL $AGENT already running/stale lock"; exit 8; }
-trap 'rm -f "$LOCK"; { [ "${ALL_CLEAN:-1}" = 0 ] && kb_fail "signal/early-exit after $SECONDS s (slow-model)"; } 2>/dev/null || true' EXIT ERR TERM
-touch "$LOCK"
+lock_release() { [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"; return 0; }
+trap 'lock_release; { [ "${ALL_CLEAN:-1}" = 0 ] && kb_fail "signal/early-exit after $SECONDS s (slow-model)"; } 2>/dev/null || true' EXIT TERM
+echo $$ > "$LOCK"
+[ -x "$OPS_DIR/bin/worker-reaper.sh" ] && "$OPS_DIR/bin/worker-reaper.sh" product-intel 3600 | tail -2 || true
 
 # --- 3. model pre-flight (primary → fallback) ---
 if [ "${DRYRUN:-0}" != "1" ]; then
@@ -145,7 +147,9 @@ echo "--- $AGENT cycle=$MODE ($(date +%F)) ---"
 # --- 2026-11-04 §B1). Skipped in DRYRUN (hermetic tests use fixtures in
 # --- test-cron-gate.sh); FORCE=1 (supervised re-run) bypasses; exit 4 = closed.
 if [ "${DRYRUN:-0}" != "1" ] && [ "${FORCE:-0}" != "1" ]; then
-  GATE_OUT=$("$OPS_DIR/bin/cron-gate.sh" 2>/dev/null) || { echo "FAIL $AGENT gate closed: $GATE_OUT (rc=4; bypass with FORCE=1)"; exit 4; }
+  # Refresh the gate's snapshot (see run-night-agent.sh; gate closes at 90 min).
+  "$OPS_DIR/bin/cron-health.sh" >/dev/null 2>&1 || true
+  GATE_OUT=$("$OPS_DIR/bin/cron-gate.sh" --scope none 2>/dev/null) || { echo "FAIL $AGENT gate closed: $GATE_OUT (rc=4; bypass with FORCE=1)"; exit 4; }
   echo "gate: $GATE_OUT"
 fi
 
@@ -177,13 +181,18 @@ else
   OUT_FILE="$RESEARCH/${TODAY}-${AGENT}-delta.md"
 fi
 _run_once() {
+  [ -x "$OPS_DIR/bin/worker-reaper.sh" ] && "$OPS_DIR/bin/worker-reaper.sh" product-intel 0 >/dev/null 2>&1 || true
   "$HERMES_BIN" --profile product-intel chat --query-file "$PROMPT_FILE" -Q -t web,file \
+    --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 > 0 ? TIMEOUT_SECS - 300 : TIMEOUT_SECS ))}" \
     > "$OUT_FILE" 2>>"$LOG" &
   H_PID=$!
   ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
   set +e
   wait "$H_PID"; rc=$?
   kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+  if [ "$rc" -ne 0 ] && [ -x "$OPS_DIR/bin/worker-reaper.sh" ]; then
+    "$OPS_DIR/bin/worker-reaper.sh" product-intel 0 | tail -3
+  fi
   # NOTE: stay non-errexit — the retry loop maps rc explicitly (see run-night-agent.sh).
   set +e
   return $rc
@@ -209,7 +218,16 @@ for attempt in 1 2; do
   break
 done
 [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ] && { echo "FAIL $AGENT timed out after ${TIMEOUT_SECS}s (attempts exhausted)"; log timeout; kb_fail "timeout after ${TIMEOUT_SECS}s (slow-model)"; exit 9; }
-[ $rc -ne 0 ] && { echo "FAIL $AGENT hermes exited rc=$rc (see $LOG)"; kb_fail "hermes exited rc=$rc"; exit 10; }
+if [ $rc -ne 0 ]; then
+  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "hermes exited rc=$rc")
+  echo "FAIL $AGENT $REASON (see $LOG)"; kb_fail "$REASON"; exit 10
+fi
+# 2026-11-14: rc=0 + "Operation interrupted: waiting for model response" was
+# written out as a 68-byte "digest" and only failed the section check later.
+if [ -s "$OUT_FILE" ] && grep -qaiE "Operation interrupted|Gateway disconnected" "$OUT_FILE"; then
+  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "interrupted before completion")
+  echo "FAIL $AGENT delivered an interruption stub: $REASON"; kb_fail "$REASON"; exit 10
+fi
 
 # --- 8. validate output format (with auto-recover for deep) ---
 validate() {

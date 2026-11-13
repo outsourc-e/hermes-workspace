@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# gemma-server.sh — fleet primary model server on :8555 via Ollama (native, stable, MLX backend).
-# LEGACY FILENAME: still named "gemma-server.sh" so existing docs/scripts/launchd keep working;
+# primary-model-server.sh — fleet primary model server on :8555 via Ollama (native, stable, MLX backend).
+# LEGACY FILENAME: still named "primary-model-server.sh" so existing docs/scripts/launchd keep working;
 # it is a generic Ollama→OpenAI proxy for whatever the fleet model is.
 # Model: ternary-bonsai-2-27b:q2_0 (Ternary-Bonsai-2-27B Q2_0 ~7.6GB) — imported into Ollama 2026-11-03.
 # Retired: gemma4:12b (Q4_K_M ~8GB).
@@ -9,8 +9,8 @@ set -euo pipefail
 
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 RUN_DIR="$OPS_DIR/run"; mkdir -p "$RUN_DIR"
-PIDFILE="$RUN_DIR/gemma-8555.pid"
-LOG="$RUN_DIR/gemma-8555.log"
+PIDFILE="$RUN_DIR/primary-8555.pid"
+LOG="$RUN_DIR/primary-8555.log"
 PORT=8555
 OLLAMA_PORT=11434
 MODEL="ternary-bonsai-2-27b:q2_0"
@@ -21,7 +21,7 @@ if ! sysctl -n iogpu.wired_limit_mb | grep -q '^32768$'; then
     sudo sysctl iogpu.wired_limit_mb=32768 2>/dev/null || echo "Warning: Could not set wired_limit_mb (need sudo)"
 fi
 
-FLOCK_FILE="/tmp/gemma-8555.lock"
+FLOCK_FILE="/tmp/primary-8555.lock"
 
 serving() {
   curl -sf -m 5 "http://127.0.0.1:$PORT/v1/models" 2>/dev/null | grep -qi "ternary-bonsai"
@@ -197,5 +197,5 @@ case "${1:-status}" in
   status)
     if serving; then echo "PASS serving on :$PORT"; exit 0; else echo "FAIL not serving on :$PORT"; exit 1; fi
     ;;
-  *) echo "usage: gemma-server.sh {start|stop|status}"; exit 64 ;;
+  *) echo "usage: primary-model-server.sh {start|stop|status}"; exit 64 ;;
 esac

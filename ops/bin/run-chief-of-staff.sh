@@ -55,9 +55,21 @@ log() { echo "[$(date +%F_%T)] $*" >>"$LOG"; }
 
 # --- kanban lifecycle (graceful; disabled in DRYRUN to keep tests hermetic) ---
 KB="$OPS_DIR/bin/kanban.sh"; CARD=""
+ALL_CLEAN=0   # 1 once a lifecycle handler ran; the EXIT trap only covers the rest
+GUARD_COS="$OPS_DIR/bin/run-guard.sh"   # backlog guard (2026-11-09)
 if [ -x "$KB" ] && [ "${DRYRUN:-0}" != "1" ]; then
-  kb_done()   { [ -n "$CARD" ] && "$KB" done "$CARD" >/dev/null 2>&1 || true; }
-  kb_fail()   { [ -n "$CARD" ] && "$KB" fail "$CARD" "$1" >/dev/null 2>&1 || true; }
+  kb_done()   {
+    ALL_CLEAN=1
+    [ -n "$CARD" ] && "$KB" done "$CARD" >/dev/null 2>&1 || true
+    [ -x "$GUARD_COS" ] && "$GUARD_COS" pass "$AGENT" >/dev/null 2>&1 || true
+  }
+  # Backlog guard: kb_fail deletes today's card (no blocked-lane debt),
+  # quarantines partial outputs, and ledgered via run-guard.sh
+  kb_fail()   {
+    ALL_CLEAN=1
+    [ -n "$CARD" ] && "$KB" delete "$CARD" >/dev/null 2>&1 || true
+    [ -x "$GUARD_COS" ] && "$GUARD_COS" fail "$AGENT" "${2:-1}" "$1" >/dev/null 2>&1 || true
+  }
   kb_begin() { # adopt tonight's queued card or create one; sets CARD
     local t="night-run: $AGENT $(date +%F)" cid
     cid=$("$KB" latest --agent "$AGENT" 2>/dev/null || true)
@@ -69,18 +81,40 @@ if [ -x "$KB" ] && [ "${DRYRUN:-0}" != "1" ]; then
     fi
   }
 else
-  kb_done() { :; }; kb_fail() { :; }; kb_begin() { :; }
+  kb_done() { ALL_CLEAN=1; }; kb_fail() { ALL_CLEAN=1; }; kb_begin() { :; }
 fi
 
 # ── window + lock + preflight ────────────────────────────────────────────────
 h=$(date +%H)
+TODAY_COS=$(date +%F)
 if [ "${FORCE:-0}" != "1" ]; then
-  [ $h -ge 0 ] && [ $h -le 6 ] || { echo "FAIL outside night window (hour=$h)"; exit 5; }
+  if [ $h -ge 0 ] && [ $h -le 6 ]; then
+    :
+  else
+    # Staleness catch-up gate (2026-11-09): ONE morning catch-up if last
+    # success ≥22h old; ledger the skip otherwise.
+    LAST=$([ -f "$RUN_DIR/last-success-$AGENT.stamp" ] && cat "$RUN_DIR/last-success-$AGENT.stamp" || echo 0)
+    AGE_H=$(( ($(date +%s) - ${LAST:-0}) / 3600 ))
+    if [ -f "$RUN_DIR/catchup-$AGENT.stamp" ] && grep -q "^$TODAY_COS$" "$RUN_DIR/catchup-$AGENT.stamp" 2>/dev/null; then
+      echo "FAIL outside night window (hour=$h) — catch-up already used today"; "$GUARD_COS" skipped "$AGENT" 5 "outside window, catch-up used today" >/dev/null 2>&1 || true; exit 5
+    fi
+    if [ "$AGE_H" -ge 22 ]; then
+      echo "$TODAY_COS" > "$RUN_DIR/catchup-$AGENT.stamp"
+      echo "GATE-OPEN $AGENT staleness catch-up: last success ${AGE_H}h ago"
+    else
+      echo "FAIL outside night window (hour=$h) — last success ${AGE_H}h ago is fresh"
+      "$GUARD_COS" skipped "$AGENT" 5 "outside window (last success ${AGE_H}h ago)" >/dev/null 2>&1 || true; exit 5
+    fi
+  fi
 fi
-[ -e "$LOCK" ] && { echo "FAIL already running/stale lock"; exit 8; }
+[ -e "$LOCK" ] && { echo "FAIL already running/stale lock"; "$GUARD_COS" skipped "$AGENT" 8 "already running/stale lock" >/dev/null 2>&1 || true; exit 8; }
 if [ -f "$LOCK" ]; then find "$LOCK" -mmin +90 -exec rm -f {} \; 2>/dev/null || true; fi
-trap 'rm -f "$LOCK"; kb_fail "signal/early-exit after $SECONDS s (slow-model)" 2>/dev/null || true' EXIT ERR TERM
-touch "$LOCK"
+# EXIT/TERM only — an ERR trap would fire on handled non-zero rc and quarantine
+# the brief of a successful run (the 2026-11-09 lineage bug).
+lock_release() { [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"; return 0; }
+trap 'lock_release; { [ "${ALL_CLEAN:-1}" = 0 ] && kb_fail "signal/early-exit after $SECONDS s (slow-model)"; } 2>/dev/null || true' EXIT TERM
+echo $$ > "$LOCK"
+[ -x "$OPS_DIR/bin/worker-reaper.sh" ] && "$OPS_DIR/bin/worker-reaper.sh" chief-of-staff 3600 | tail -2 || true
 if [ "${DRYRUN:-0}" != "1" ]; then
   if "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" >/dev/null; then
     echo "pre-flight: primary $PRIMARY_MODEL_ID PASS ($PRIMARY_BASE_URL)"
@@ -231,6 +265,10 @@ fi
 # ─── PHASE 2: GENERATE ───────────────────────────────────────────────────────
 echo "--- [$AGENT] phase 2: generate brief ---"
 PROMPT_FILE="$RUN_DIR/$AGENT.prompt"
+# 2026-11-12: composition moved into a function and re-run before EVERY attempt.
+# The old code composed once, then retried against a $PROMPT_FILE that something
+# removed between attempts → `Error: cannot read --query-file … (No such file)`.
+_compose_prompt() {
 python3 - "$TPL" "$PROMPT_FILE" "$TODAY" "$ROSTER_PATH" "$INPUTS" "$HARVEST" "$GH_SNAPSHOT" \
   "$INPUTS/crm-companies.txt" "$KB_MATRIX" "$PREV_BRIEF" "$KANBAN_FILE" <<'PY'
 import sys
@@ -244,19 +282,33 @@ txt = (tpl.replace("{DATE}", today).replace("{ROSTER_PATH}", roster)
           .replace("{KANBAN_FILE}", kanban))
 open(out, "w").write(txt)
 PY
-[ -s "$PROMPT_FILE" ] || { echo "FAIL prompt composition produced empty file"; kb_fail "prompt composition empty"; exit 12; }
+[ -s "$PROMPT_FILE" ] || { echo "FAIL prompt composition produced empty file"; kb_fail "prompt composition empty" 12; exit 12; }
+}
+_compose_prompt
 
 OUT_FILE="$RESEARCH/${TODAY}-chief-of-staff.md"
-# Resource-aware hermes invocation: 2700s budget + TERM→KILL + one retry on gateway blip
-# Profile: chief-of-staff (primary ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy, fallback same via fallback_model)
+# Resource-aware hermes invocation: 2700s hard stop + worker self-budget + one
+# retry on gateway blip. Profile: chief-of-staff (primary ternary-bonsai-2-27b:q2_0).
+RUN_BUDGET="${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 ))}"
+[ "$RUN_BUDGET" -le 0 ] 2>/dev/null && RUN_BUDGET=$TIMEOUT_SECS
+REAP="$OPS_DIR/bin/worker-reaper.sh"
 _run_once() {
-  "$HERMES_BIN" --profile chief-of-staff chat --query-file "$PROMPT_FILE" -Q -t web,file \
-    > "$OUT_FILE" 2>>"$LOG" &
+  _compose_prompt
+  [ -x "$REAP" ] && "$REAP" chief-of-staff 0 >/dev/null 2>&1 || true
+  # `--query-file -` + stdin redirect: the shell opens the file before exec, so
+  # the CLI can never hit a missing-file race. --run-budget makes the gateway
+  # worker terminate itself at 80% instead of outliving the launcher.
+  "$HERMES_BIN" --profile chief-of-staff chat --query-file - -Q -t web,file \
+    --reasoning none --run-budget "$RUN_BUDGET" \
+    < "$PROMPT_FILE" > "$OUT_FILE" 2>>"$LOG" &
   H_PID=$!
   ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
   set +e
   wait "$H_PID"; rc=$?
   kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+  if [ "$rc" -ne 0 ] && [ -x "$REAP" ]; then
+    "$REAP" chief-of-staff 0 | tail -3
+  fi
   # NOTE: stay non-errexit — the retry loop maps rc explicitly (see run-night-agent.sh).
   set +e
   return $rc
@@ -272,17 +324,31 @@ for attempt in 1 2; do
     continue
   fi
   if [ $rc -eq 127 ]; then
-    echo "FAIL hermes binary not found at $HERMES_BIN"; kb_fail "hermes binary not found at $HERMES_BIN rc=127"; exit 10
+    echo "FAIL hermes binary not found at $HERMES_BIN"; kb_fail "hermes binary not found rc=127" 10; exit 10
   fi
-  if [ $rc -ne 0 ] && [ $attempt -eq 1 ]; then
+  # rc=2 is a usage/input error (the missing-prompt-file class of 2026-11-11).
+  # Retrying it blindly just doubles the failure and hammers the model lane.
+  if [ $rc -eq 2 ]; then
+    echo "FAIL hermes rejected the invocation (rc=2) — not retrying (see $LOG)"
+    grep -a "Error:" "$LOG" 2>/dev/null | tail -2
+    kb_fail "hermes usage error rc=2" 10; exit 10
+  fi
+  if [ $rc -ne 0 ] && [ "$attempt" -eq 1 ]; then
     echo "WARN hermes exited rc=$rc — retrying after 20s (gateway backoff)"
     sleep 20
     continue
   fi
   break
 done
-{ [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ]; } && { echo "FAIL timeout after ${TIMEOUT_SECS}s (attempts exhausted)"; kb_fail "timeout after ${TIMEOUT_SECS}s (slow-model)"; exit 9; }
-[ $rc -ne 0 ] && { echo "FAIL hermes exited rc=$rc (see $LOG)"; kb_fail "hermes exited rc=$rc"; exit 10; }
+{ [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ]; } && { echo "FAIL timeout after ${TIMEOUT_SECS}s (attempts exhausted)"; kb_fail "timeout after ${TIMEOUT_SECS}s (slow-model)" 9; exit 9; }
+if [ $rc -ne 0 ]; then
+  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "hermes exited rc=$rc")
+  echo "FAIL $REASON (see $LOG)"; kb_fail "$REASON" 10; exit 10
+fi
+if [ -s "$OUT_FILE" ] && grep -qaiE "Operation interrupted|Gateway disconnected" "$OUT_FILE"; then
+  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "interrupted before completion")
+  echo "FAIL brief was an interruption stub: $REASON"; kb_fail "$REASON" 10; exit 10
+fi
 
 # ─── PHASE 3: VALIDATE (+ auto-recover proposals) ────────────────────────
 echo "--- [$AGENT] phase 3: validate ---"
@@ -318,7 +384,7 @@ EOF
   NPROP=$(grep -c '^### Proposal P' "$OUT_FILE" || true)
   echo "  auto-recovered proposals → now $NPROP"
 fi
-[ "$NPROP" -ge 3 ] || { echo "FAIL still <3 proposals after recovery"; kb_fail "proposals < 3 after recovery"; exit 11; }
+[ "$NPROP" -ge 3 ] || { echo "FAIL still <3 proposals after recovery"; kb_fail "proposals < 3 after recovery" 11; exit 11; }
 
 # ─── HEADER VALIDATION ──────────────────────────────────────────────────
 for sec in "1. AI Product Update" "2. Customers" "3. Suggestions" \
@@ -327,11 +393,11 @@ for sec in "1. AI Product Update" "2. Customers" "3. Suggestions" \
   if ! grep -qF "$sec" "$OUT_FILE"; then
     echo "FAIL section missing: ## $sec (substring '$sec' not found — see $OUT_FILE head):" >&2
     head -n 40 "$OUT_FILE" >&2 | sed 's/^/  | /'
-    kb_fail "brief section missing: ## $sec"; exit 11
+    kb_fail "brief section missing: ## $sec" 11; exit 11
   fi
 done
 
-[ "$NPROP" -ge 3 ] || { echo "FAIL still <3 proposals after recovery"; kb_fail "proposals < 3 after recovery"; exit 11; }
+[ "$NPROP" -ge 3 ] || { echo "FAIL still <3 proposals after recovery"; kb_fail "proposals < 3 after recovery" 11; exit 11; }
 
 kb_done
 

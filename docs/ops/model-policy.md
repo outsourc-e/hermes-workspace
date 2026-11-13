@@ -19,10 +19,18 @@ All Hermes agents (night + day) run **locally** on one unified model:
 **Rules:**
 
 1. Never switch the primary model without updating this doc + `ops/config/model.env` + all Hermes profiles + `docs/ops/port-registry.md` + `docs/ops/system-operations-manual.md` in the same commit.
-2. Fallback is **only** used if primary fails (connection error, 429/529/503, or `model-check.sh --completion` fails). It is not a load balancer. Unified fallback = same endpoint, so a dead `:8555` server means the whole fleet is down — restart with `ops/bin/gemma-server.sh start` (launchd can RunAtLoad).
+2. Fallback is **only** used if primary fails (connection error, 429/529/503, or `model-check.sh --completion` fails). It is not a load balancer. Unified fallback = same endpoint, so a dead `:8555` server means the whole fleet is down — restart with `ops/bin/primary-model-server.sh start` (launchd can RunAtLoad).
 3. The previous Qwen fleet (`0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF` @ llama.cpp `:8555`) is **retired** 2026-09-18. Keep those models/prompts for rollback only.
 4. The previous Gemma fallback (`AtomicChat/atomic-chat-gemma412-IQ4_XS` @ `:1337`) is **retired** 2026-09-18.
-5. **Context = 65536** everywhere (server + Hermes profiles; set in the Ollama Modelfile). **Reasoning = ON** (Ternary-Bonsai-2-27B is a thinking model — it emits a reasoning phase) — per-completion latency is higher than a plain chat model; keep request timeouts generous (Hermes `request_timeout_seconds: 900`) and do not tighten for fleet jobs. Summarization/synthesis jobs need generous `max_tokens` (≥800) so the reasoning phase cannot swallow the answer (same pitfall as gemma4).
+5. **Context = 65536** everywhere (server + Hermes profiles; set in the Ollama Modelfile). **Reasoning = OFF for every fleet job** (owner decision 2026-11-12). Ternary-Bonsai-2-27B is a thinking model and will emit a reasoning phase unless told not to; on the 35.5 tok/s decode path that phase is what turned every distiller run into a 60-minute timeout. Enforcement:
+   - Raw Ollama calls (`~/.hermes/scripts/synth.py`): `"think": false` in `/api/chat`, plus `num_predict=4000` and a 600 s per-target timeout. Truncated output (`done_reason=length`) is discarded, not appended.
+   - Hermes agents: `--reasoning none` on `hermes chat`, and `--reasoning-effort none` on cron agent jobs.
+   - Never raise `request_timeout_seconds` to paper over a reasoning leak. If a job legitimately needs more wall clock, raise its slot in `docs/ops/2026-11-12-reasoning-timeout-remediation.md` §2.6 together with the runner timeout.
+   - Budgets: distiller 600 s/target, night agents 2100 s watchdog with `--run-budget` = timeout − 300 s (a soft deadline: wrap-up notice at 80 % + capped implicit request timeouts, not a kill), chief-of-staff 2400 s run budget.
+   - **Host awake + no second dispatcher (2026-11-14):** `night-power.sh`/`com.ops.night-power` hold a caffeinate assertion for the night and day-catch-up windows (idle sleep aborts a model request via `session_turn_lease_lost`), and `kanban.dispatch_profiles: []` stops the gateway from spawning a competing session for a card the launchd runner already holds.
+   - **Turn budget (2026-11-13):** web research agents cap at 8 tool calls per run (product-intel 12 LIGHT / 16 DEEP). One local turn costs 1–4 min of prefill, so an unbounded "check every page" methodology cannot fit a 35–45 min slot; templates must produce a partial sourced digest instead.
+   - **Residency (2026-11-13):** `OLLAMA_KEEP_ALIVE=-1`. A 5 min default unloaded the model between tool turns and turned each expiry into ~100 s reload + full re-prefill. Verify with `ollama ps` → `UNTIL = Forever`.
+6. Summarization/synthesis jobs still need a generous `max_tokens` (≥800) so a truncated answer is detected rather than silently accepted; `done_reason=length` is a hard failure.
 
 ## 2. Where the model is enforced
 

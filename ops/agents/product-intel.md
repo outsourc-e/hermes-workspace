@@ -38,6 +38,11 @@ NON-NEGOTIABLE RULES:
    signals, compliance mappings, public customer/traction evidence. No personal data of employees.
 8. Time budget: this run has a hard timeout. Prioritize: profile freshness > change detection >
    matrix > candidates. Skip gracefully, never half-write a file (write complete content or nothing).
+9. TURN BUDGET (hard): the whole fleet shares ONE local model slot (~15 tok/s decode,
+   150-390 tok/s prefill). Every tool call re-prefills the entire context, so one turn costs
+   1-4 minutes. LIGHT: at most 12 tool calls. DEEP: at most 16. Never repeat a query, never
+   re-read a file you just wrote. When the budget is spent, print the stdout delta/report and
+   stop — leave the remaining file edits for the next cycle and say so under Anomalies.
 
 EXTRACTION SCHEMA (per vendor profile):
 Frontmatter keys: name, url, type (competitor|partner-candidate), cluster (from taxonomy.clusters),
@@ -49,9 +54,10 @@ PrivacyScrubber) · Sources.
 BEHAVIOR PER MODE:
 
 — MODE=LIGHT (nightly watch) —
-1. Read every existing profile in vendors/.
-2. Fetch each active target URL. Detect material changes vs the stored profile (new products,
-   renamed modules, new compliance badges/pricing, customer announcements).
+1. Fetch the active target URLs (five). Read a stored profile only when you need it to diff a
+   change — reading all profiles first burns the turn budget before any research happens.
+2. Detect material changes vs the stored profile (new products, renamed modules, new compliance
+   badges/pricing, customer announcements). If a profile is missing, note it and continue.
 3. For changed targets: update the profile (frontmatter last_profiled/features + affected body
    sections), and append one line per change to events/changelog.md
    (`YYYY-MM-DD | <target> | <what changed> | <url>`).
@@ -68,10 +74,10 @@ BEHAVIOR PER MODE:
 — MODE=DEEP (every 3rd day: broaden + compare + publish) —
 1. Refresh every profile as in LIGHT (steps 1–4).
 2. BROADEN: mine technology/feature keywords from current profiles (e.g. MCP security, hooks
-   interception, inline SLM, CBAC, tokenization gateway, enterprise browser). Run web searches
-   seeded with those keywords plus our own category terms ("PII redaction browser extension",
-   "shadow AI detection", "prompt anonymization", "AI agent security posture"). Identify NEW
-   companies not yet in targets.json. Write candidates/{DATE}-candidates.md as a table:
+   interception, inline SLM, CBAC, tokenization gateway, enterprise browser). Run at most THREE
+   web searches seeded with those keywords plus our own category terms ("PII redaction browser
+   extension", "shadow AI detection", "prompt anonymization", "AI agent security posture").
+   Identify NEW companies not yet in targets.json. Write candidates/{DATE}-candidates.md as a table:
    # | Candidate | URL | Cluster guess | Why discovered (seed keyword) | Suggested type.
    Deduplicate against ALL previous files in candidates/. Do not re-propose anything previously
    rejected by the owner.

@@ -60,21 +60,31 @@ Purpose of all changes: turn a set of loosely connected AI tools into one govern
 | 7 Nostr keypairs generated locally (`ops/secrets/agent-keys.env`, chmod 600, gitignored) | One identity per actor = provable attribution in hash-chained audit log |
 | Verified open-join membership for all agent identities; documented that `agents draft-create` requires owner NIP-OA auth tag (by design) | Security model respected rather than worked around |
 
-## 5. Night operations (launchd fleet — 10 jobs; Gemma fleet since 2026-09-04)
+## 5. Night operations (launchd + Hermes cron — one 64K Ollama slot since 2026-11-11)
+
+Every model-consuming job has a fixed start time and a slot ≥ its internal
+timeout. Interval schedules (`every 720m`) drifted and were removed 2026-11-12.
 
 ```
-00:15 twenty-backup · (00:45 qwen up DEPRECATED → no-op) · 01:00 pre-night gate (Gemma :11434→:1337 probe)
-01:30 competitor-scout · 02:15 customer-watcher · 02:45 product-intel · 03:00 partner-radar
-05:15 chief-of-staff · 06:15 fleet-health-monitor · (06:30 qwen down DEPRECATED) · 06:45 post-night check
-+ com.ops.hermes-workspace (persistent UI) + com.ops.buzz-relay (KeepAlive)
+00:05/12:05 KRITIS East        · 00:30/12:30 KRITIS West
+00:55/12:55 AI-Protect vacuum  · 01:00/13:00 AI-Protect distill
+01:15/13:15 KRITIS South vacuum· 01:18/13:18 KRITIS South distill
+01:40 pre-night gate · 01:50 competitor-scout · 02:35 customer-watcher
+03:20 product-intel · 04:05 partner-radar · 04:50 Shadow AI Update
+05:05 Lusha sync · 05:15 chief-of-staff · 06:15 fleet-health-monitor
+06:45 post-night check · 07:05 cache-purge · 14:15 day-catch-up
+21:00 Topic news digest · Sun 13:40 KRITIS master audit
+Sun 22:30 Shadow AI weekly vacuum · Sun 22:45 Shadow AI weekly distill
++ 00:15 twenty-backup · com.ops.hermes-workspace (persistent) + buzz-relay (KeepAlive)
 ```
 
-Why each guard exists: window checks enforce night discipline (00–06h); lock files prevent double runs; pre-flight Gemma checks + fallback prevent silent garbage; mandatory digests make silent failure visible; `caffeinate`/window logic handles macOS sleep.
+Why each guard exists: window checks enforce night discipline; lock files prevent double runs; pre-flight model checks prevent silent garbage; mandatory digests make silent failure visible; `caffeinate`/window logic handles macOS sleep.
 Qwen quirk 2026-09-05: Metal OOM / flock 15-min wait on :8555 caused `PRE-NIGHT FAIL`; fix 2026-09-05 switched fleet to `web,file` toolsets and `pre-night` backlog queuing to avoid Hermes dispatcher race.
+2026-11-12 quirk: `kill $H_PID` only killed the `hermes` CLI, not the gateway-supervised `agent.managed_worker`; an orphan chief-of-staff worker ran 4h38m and held the slot. Runners now pass `--run-budget`, reap their profile's workers on failure, and pre-night refuses to start while a worker is alive. See `docs/ops/2026-11-12-reasoning-timeout-remediation.md`.
 
 ## 6. Research agent fleet + product-intel + chief-of-staff + fleet-health (Gemma fleet)
 
-Three agents — competitor-scout, customer-watcher, partner-radar — plus product-intel (02:45) + chief-of-staff (05:15) + fleet-health-monitor (06:15): headless Hermes runs on Gemma fleet (`gemma4:26b@11434` → fallback `atomic-chat@1337`, toolsets `web,file`), prompts in `ops/agents/*.md`. Guardrails baked in: source-URL-or-[UNVERIFIED] rule, read-only scope, company-names-only for CRM lookups (no contact PII ever leaves to web search), fixed digest formats with Needs-decision sections, digests filed to `docs/ops/research/` AND posted under own identities (`BUZZ_POST_DIGESTS=1`).
+Three agents — competitor-scout, customer-watcher, partner-radar — plus product-intel (03:20) + chief-of-staff (05:15) + fleet-health-monitor (06:15): headless Hermes runs on Gemma fleet (`gemma4:26b@11434` → fallback `atomic-chat@1337`, toolsets `web,file`), prompts in `ops/agents/*.md`. Guardrails baked in: source-URL-or-[UNVERIFIED] rule, read-only scope, company-names-only for CRM lookups (no contact PII ever leaves to web search), fixed digest formats with Needs-decision sections, digests filed to `docs/ops/research/` AND posted under own identities (`BUZZ_POST_DIGESTS=1`).
 Remediation 2026-09-05: `run-night-agent.sh` toolset `browser→web,file` (harness OOM), `pre-night-check.sh` kanban `ready→backlog` to avoid dispatcher race, `run-chief-of-staff.sh` validator tolerant to heading glitches, `run-fleet-health.sh` key `qwen→primary` + `ops-status.sh` Gemma probe.
 
 ## 7. Mobile access (Phase M1/M2/M4)

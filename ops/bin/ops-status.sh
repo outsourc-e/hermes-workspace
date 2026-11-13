@@ -60,7 +60,7 @@ else
 fi
 # :8555 is the 24/7 PRIMARY model server (ternary-bonsai-2-27b:q2_0 via Ollama proxy)
 if ! curl -sf -m 2 http://127.0.0.1:8555/v1/models >/dev/null 2>&1; then
-  echo "DOWN model :8555 primary server (run ops/bin/gemma-server.sh start)"
+  echo "DOWN model :8555 primary server (run ops/bin/primary-model-server.sh start)"
 fi
 
 echo "-- disk --"

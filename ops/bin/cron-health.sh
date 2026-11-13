@@ -55,11 +55,13 @@ jobs_meta = {j["id"]: j for j in json.load(open(os.path.join(HERMES_HOME, "cron"
 con = sqlite3.connect(os.path.join(HERMES_HOME, "cron", "executions.db"))
 cur = con.cursor()
 runs = {}
-for job_id, total, failed, ran, fin, err in cur.execute(
+for job_id, total, failed, ran, fin, err, dur in cur.execute(
     "SELECT job_id, count(*), COALESCE(sum(status='failed'),0), max(started_at), max(finished_at), "
-    "       (SELECT error FROM executions e2 WHERE e2.job_id=e1.job_id AND status='failed' ORDER BY started_at DESC LIMIT 1) "
+    "       (SELECT error FROM executions e2 WHERE e2.job_id=e1.job_id AND status='failed' ORDER BY started_at DESC LIMIT 1), "
+    "       (SELECT ROUND((julianday(finished_at)-julianday(started_at))*1440) FROM executions e3 "
+    "          WHERE e3.job_id=e1.job_id AND finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 1) "
     "FROM executions e1 WHERE started_at >= datetime('now','-1 day') GROUP BY job_id"):
-    runs[job_id] = {"total": total, "failed": failed, "last_started": ran, "last_finished": fin, "last_error": err}
+    runs[job_id] = {"total": total, "failed": failed, "last_started": ran, "last_finished": fin, "last_error": err, "last_duration_min": dur}
 
 # long-stalled running executions (kill-chain stalls, not real work)
 stalled = {}
@@ -129,6 +131,7 @@ for jid, meta in jobs_meta.items():
         "cadence_minutes": cadence,
         "runs_24h": r.get("total", 0), "failed_24h": r.get("failed", 0),
         "last_finished": r.get("last_finished"),
+        "last_duration_min": r.get("last_duration_min"),
         "stalled_running_minutes": stalled.get(jid),
         "open_incidents": open_incidents.get(jid, []),
         "artifact": art_out,

@@ -14,8 +14,8 @@ chk "twenty :3000"             "curl -sf -m 5 -X POST http://127.0.0.1:3000/grap
 chk "buzz relay :3010"         "nc -z 127.0.0.1 3010"
 
 # ternary-bonsai-2-27b:q2_0 :8555 is the 24/7 PRIMARY fleet model — never unload it post-night.
-if [ -x "$OPS_DIR/bin/gemma-server.sh" ]; then
-  echo "gemma :8555 primary stays up (fleet model, not unloaded)"
+if [ -x "$OPS_DIR/bin/primary-model-server.sh" ]; then
+  echo "primary :8555 primary stays up (fleet model, not unloaded)"
 fi
 
 [ $rc -eq 0 ] && echo "POST-NIGHT PASS" || echo "POST-NIGHT FAIL"

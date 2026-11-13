@@ -73,6 +73,30 @@ out=$(GATE_HEALTH_JSON="$FIX/nonexistent.json" bash "$GATE" 2>/dev/null); rc=$?
 [ "$rc" = "1" ] && t "G08 missing snapshot closes the gate" PASS "$out" \
                  || t "G08 missing snapshot closes the gate" FAIL "rc=$rc: $out"
 
+# ------------------------------------------------- G19–G22 dependency scoping
+# 2026-11-12: the global gate let distiller failures skip every research agent.
+# Scope isolates the consumer's own dependencies; the snapshot freshness
+# precondition is never scoped away.
+out=$(GATE_HEALTH_JSON="$FIX/closed-acute-stale.json" bash "$GATE" --scope none 2>/dev/null); rc=$?
+[ "$rc" = "0" ] && grep -q 'scope=none' <<<"$out" \
+  && t "G19 --scope none opens despite unrelated acute pipeline debt" PASS "$out" \
+  || t "G19 --scope none opens despite unrelated acute pipeline debt" FAIL "rc=$rc: $out"
+
+out=$(GATE_HEALTH_JSON="$FIX/closed-acute-stale.json" bash "$GATE" --scope competitor-scout 2>/dev/null); rc=$?
+[ "$rc" = "0" ] && t "G20 --scope with no matching job opens" PASS "$out" \
+                 || t "G20 --scope with no matching job opens" FAIL "rc=$rc: $out"
+
+out=$(GATE_HEALTH_JSON="$FIX/closed-acute-stale.json" bash "$GATE" --scope "Shadow AI Distiller" 2>/dev/null); rc=$?
+[ "$rc" = "1" ] && grep -q 'Shadow AI Distiller' <<<"$out" \
+  && t "G21 --scope matching an acute job stays closed" PASS "$out" \
+  || t "G21 --scope matching an acute job stays closed" FAIL "rc=$rc: $out"
+
+out=$(GATE_HEALTH_JSON="$FIX/open-clean.json" bash "$GATE" --scope none 2>/dev/null); rc=$?
+stale_out=$(GATE_HEALTH_JSON="$FIX/closed-stale-snapshot.json" bash "$GATE" --scope none 2>/dev/null); stale_rc=$?
+[ "$rc" = "0" ] && [ "$stale_rc" = "1" ] \
+  && t "G22 scope cannot bypass the snapshot freshness precondition" PASS "fresh open / stale closed" \
+  || t "G22 scope cannot bypass the snapshot freshness precondition" FAIL "fresh rc=$rc stale rc=$stale_rc: $stale_out"
+
 # ------------------------------------------------- G09–G12 runner wiring
 # mock hermes (well-formed digest on success) + temp board + temp research dir
 # so bypass/proceed runs are fully hermetic; time-boxed guards (45s) turn a
@@ -99,7 +123,7 @@ timebox(){ # seconds cmd… — launch, capture rc, kill if still alive past $1
 runlog(){ [ -s "$TMPLOG" ] && tail -4 -- "$TMPLOG" | tr '\n' '|'; }
 
 # G09: closed fixture inside window -> rc=4, gate message, nothing claimed
-NOW_HOUR=2 FORCE= GATE_HEALTH_JSON="$FIX/closed-acute-stale.json" \
+NOW_HOUR=2 FORCE= GATE_HEALTH_JSON="$FIX/closed-stale-snapshot.json" \
 HERMES_KANBAN_DB="$TMPKB" timebox 45 bash "$RUNNER" competitor-scout; rc=$?
 gline=$(grep -m1 'gate closed' "$TMPLOG")
 if [ "$rc" = "4" ] && [ -n "$gline" ]; then
@@ -195,7 +219,8 @@ printf '## Product Intel Delta — %s\n### Changes\n- mock catch-up delta ok\n' 
 MOCK
 chmod +x "$MOCKDIR/hermes-pintel"
 printf 'ExampleCorp | https://example.com\n' > "$RUN_DIR_EXPORT/product-intel-targets.txt"
-printf '{"last_light":"2026-11-05","last_deep":"2026-11-06"}\n' > "$RUN_DIR_EXPORT/product-intel-state.json"
+YDAY=$(date -v-1d +%F)
+printf '{"last_light":"%s","last_deep":"%s"}\n' "$YDAY" "$YDAY" > "$RUN_DIR_EXPORT/product-intel-state.json"
 sqlite3 "$TMPKB" "insert into tasks (id,title,body,assignee,status,priority,created_by,created_at,started_at,completed_at,workspace_kind,workspace_path) values
  ('t_pi_a0','night-run: product-intel 2026-10-24','stale','product-intel','ready',0,'pre-night-check',1792830000,0,0,'scratch','/tmp/w'),
  ('t_pi_b1','night-run: product-intel 2026-10-30','stale2','product-intel','ready',0,'pre-night-check',1793395200,0,0,'scratch','/tmp/w'),
@@ -222,7 +247,7 @@ HERMES_BIN="$MOCKDIR/hermes-pintel" timebox 60 bash "$PINTEL"; rc=$?
 done_pi=$(sqlite3 "$TMPKB" "select id from tasks where status='done' and id in ('t_pi_a0','t_pi_b1','t_pi_c2');" 2>/dev/null | tr -d '\n')
 ready_pi=$(sqlite3 "$TMPKB" "select status from tasks where id='t_pi_b1';" 2>/dev/null)
 state_light=$(python3 -c "import json;print(json.load(open('$RUN_DIR_EXPORT/product-intel-state.json'))['last_light'])" 2>/dev/null)
-if [ "$rc" = "0" ] && [ "$done_pi" = "t_pi_a0" ] && [ "$ready_pi" = "ready" ] && [ "$state_light" = "2026-11-05" ]; then
+if [ "$rc" = "0" ] && [ "$done_pi" = "t_pi_a0" ] && [ "$ready_pi" = "ready" ] && [ "$state_light" = "$YDAY" ]; then
   t "G17 product-intel catch-up adopts OLDEST card, cadence state untouched" PASS "done=$done_pi · newer stale still ready · last_light=$state_light (pre-seeded)"
 else
   t "G17 product-intel catch-up adopts OLDEST card, cadence state untouched" FAIL "rc=$rc done=$done_pi catchb=$ready_pi last_light=$state_light: $(runlog)"

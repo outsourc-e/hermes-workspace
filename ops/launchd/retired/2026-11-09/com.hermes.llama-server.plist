@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.hermes.llama-server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/andreasnahrgang/.hermes/launch-llama-server.sh</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/andreasnahrgang/.hermes/logs/llama-server-launchd.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/andreasnahrgang/.hermes/logs/llama-server-launchd.err</string>
+    <key>WorkingDirectory</key>
+    <string>/Users/andreasnahrgang/.hermes</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    </dict>
+</dict>
+</plist>

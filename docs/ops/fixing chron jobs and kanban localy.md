@@ -453,3 +453,47 @@ This hand-off was written for the R7 world. Two of its facts are now stale; do n
 **4. The env lesson got sharper.** The original note says "Electron keeps its env snapshot at app launch; a serve-only respawn does not pick up launchd env" — true, and the missing half is that `open -a` takes the **calling shell's** environment, whose `OLLAMA_NUM_PARALLEL` outranks `launchctl setenv`. `ops/bin/ollama-env-apply.sh` now exports the target values itself before launching; if you write another helper that starts Ollama, do the same or it will silently assert whatever the caller exported.
 
 **5. Where to look instead.** `docs/ops/ollama-serving-runbook.md` (layout, memory tables, verification checklist, capacity changes, rollback) and `docs/ops/2026-11-11-operations-report.md` §10 (the applied change and its measurements). Everything else in this document — the B-phase, the gate, the batteries, the hermeticity rules — is unchanged.
+
+---
+
+## 9. Addendum 2026-11-12 — reasoning off, fixed timetable, per-consumer gate
+
+The B-phase machinery (gate, batteries, catch-up, triage) is still correct. What
+broke it was the *inputs* to that machinery: a thinking model with no cap, a
+global gate, and interval schedules. Three changes apply.
+
+**1. Reasoning is off everywhere.** `synth.py` now calls Ollama `/api/chat` with
+`think: false`, `num_predict=4000` and a 600 s per-target timeout; every runner
+passes `--reasoning none` and `--run-budget` to `hermes chat`. Measured
+distillation: 97.6 s (was a guaranteed 3600 s kill, 8/8 attempts Nov 8–11).
+Do not "just raise the timeout" — see `docs/ops/model-policy.md` §1 rule 5.
+
+**2. The gate is per consumer.** `cron-gate.sh` keeps `all` as the default, adds
+`--scope none` and `--scope name1,name2`. `run-night-agent.sh` and
+`run-product-intel.sh` use `--scope none`: their dependency is the model
+(pre-flight checks it), not the distiller pipeline. Previously four distiller
+timeouts skipped all four research agents with `rc=4` for two nights. Snapshot
+missing/stale/corrupt still closes the gate unconditionally. New cases G19–G22
+in `ops/tests/test-cron-gate.sh` cover this.
+
+**3. Schedules are fixed and disjoint.** `every 720m` / `every 1440m` were
+anchored to `created_at` and drifted; both distillers ended up in the same
+minute. All 12 cron jobs now use explicit cron expressions, and the six launchd
+jobs were retimed (`01:40` pre-night, `01:50` competitor-scout, `02:35`
+customer-watcher, `03:20` product-intel, `04:05` partner-radar, `14:15`
+day-catch-up). `test-ops-schedules.sh` OS09 pins the table, so a future edit
+fails the battery instead of silently colliding.
+
+**4. Watchdog kills are not enough.** `kill $H_PID` kills the `hermes` CLI, not
+the gateway-supervised `agent.managed_worker`. Two orphans held the single
+Ollama slot for 4 h 38 m and 3 h 38 m on 2026-11-12. `ops/bin/worker-reaper.sh`
+(profile-scoped, age-gated) is now called by every runner at start and after a
+failed attempt; `pre-night-check.sh` fails if a live worker survives.
+
+**5. Board cleanup is maintenance, not a fix.** 263 auto-generated `night-run:`
+blocked cards + 4 stale queued cards were deleted; the 7 human cards stayed.
+Backup: `/tmp/kanban-before-cleanup.db`. Blocked-lane debt was a symptom of
+`kb_fail` creating a card per failure — the guard now deletes today's card and
+ledgers the failure instead.
+
+Full record, budgets, rollback and acceptance: `docs/ops/2026-11-12-reasoning-timeout-remediation.md`.

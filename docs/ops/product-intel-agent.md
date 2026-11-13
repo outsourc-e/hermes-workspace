@@ -22,7 +22,7 @@ on Buzz.
 
 | Cycle | When | Work | Outputs |
 |---|---|---|---|
-| **LIGHT** | every night (02:45) | re-fetch all known targets → change detection → update profiles + changelog | delta note in `docs/ops/research/YYYY-MM-DD-product-intel-delta.md`, short digest to Buzz `#product-intel` |
+| **LIGHT** | every night (03:20) | re-fetch all known targets → change detection → update profiles + changelog | delta note in `docs/ops/research/YYYY-MM-DD-product-intel-delta.md`, short digest to Buzz `#product-intel` |
 | **DEEP** | every 3rd day (auto) or first-ever run | LIGHT + keyword-mining broadening + comparison-matrix rebuild + consolidated report | full report → `docs/ops/research/` **and** Obsidian `Intelligence/Product-Intel/`; candidate proposals → approval draft in Buzz `#approvals` |
 
 Deep-cycle trigger: `days_since(last_deep) >= 3`, tracked in `ops/run/product-intel-state.json`.
@@ -31,7 +31,7 @@ First-ever run is always DEEP (seeds everything).
 ## 2. Architecture
 
 ```
- launchd com.ops.agent-product-intel (02:45 nightly, Gemma fleet)
+ launchd com.ops.agent-product-intel (03:20 nightly, primary fleet)
         │
         ▼
  ops/bin/run-product-intel.sh ─── window check (00–06h, rc=5)
@@ -149,8 +149,8 @@ ops/bin/intel-add-target.sh "<Name>" <url> <competitor|partner-candidate>
 ops/bin/test-product-intel.sh          # add -v for verbose
 ```
 
-**Scheduling:** launchd job `com.ops.agent-product-intel` fires 02:45 daily (after
-competitor-scout 01:30, inside night window 00:00–06:30, Gemma fleet — locked 2026-10-11). Installed at
+**Scheduling:** launchd job `com.ops.agent-product-intel` fires 03:20 daily (after
+competitor-scout 01:50 and customer-watcher 02:35, inside night window 00:00–06:30, primary fleet — timetable pinned 2026-11-12). Installed at
 `~/Library/LaunchAgents/`, source-controlled in `ops/launchd/`.
 
 **Buzz identity:** `KEY_product_intel` in `ops/secrets/agent-keys.env` (freshly generated

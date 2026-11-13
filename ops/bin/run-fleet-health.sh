@@ -31,18 +31,43 @@ HERMES_BIN_FALLBACK="$HERMES_BIN"
 TIMEOUT_SECS="${TIMEOUT_SECS:-900}"
 # we run at 06:15 by default, but allow FORCE outside window for testing
 h=$(date +%H)
+TODAY_FS=$(date +%F)                       # catch-up stamp date
+GUARD_FH="$OPS_DIR/bin/run-guard.sh"       # backlog guard (2026-11-09)
 if [ "${FORCE:-0}" != "1" ]; then
-  [ $h -ge 5 ] && [ $h -le 8 ] || { echo "FAIL outside window (hour=$h) need 05-08 or FORCE=1"; exit 5; }
+  if [ $h -ge 5 ] && [ $h -le 8 ]; then
+    :
+  else
+    # Staleness catch-up gate (2026-11-09): ONE morning catch-up if last
+    # success ≥22h old (e.g. Mac slept through the 05-08 window).
+    LAST=$([ -f "$RUN_DIR/last-success-$AGENT.stamp" ] && cat "$RUN_DIR/last-success-$AGENT.stamp" || echo 0)
+    AGE_H=$(( ($(date +%s) - ${LAST:-0}) / 3600 ))
+    if [ -f "$RUN_DIR/catchup-$AGENT.stamp" ] && grep -q "^$TODAY_FS$" "$RUN_DIR/catchup-$AGENT.stamp" 2>/dev/null; then
+      echo "FAIL outside window (hour=$h) — catch-up already used today"; "$GUARD_FH" skipped "$AGENT" 5 "outside window, catch-up used today" >/dev/null 2>&1 || true; exit 5
+    fi
+    if [ "$AGE_H" -ge 22 ]; then
+      echo "$TODAY_FS" > "$RUN_DIR/catchup-$AGENT.stamp"
+      echo "GATE-OPEN $AGENT staleness catch-up: last success ${AGE_H}h ago"
+    else
+      echo "FAIL outside window (hour=$h) need 05-08 or FORCE=1 (last success ${AGE_H}h ago)"
+      "$GUARD_FH" skipped "$AGENT" 5 "outside window (last success ${AGE_H}h ago)" >/dev/null 2>&1 || true; exit 5
+    fi
+  fi
 fi
-[ -e "$LOCK" ] && { echo "FAIL $AGENT already running/stale lock"; exit 8; }
+[ -e "$LOCK" ] && { echo "FAIL $AGENT already running/stale lock"; "$GUARD_FH" skipped "$AGENT" 8 "already running/stale lock" >/dev/null 2>&1 || true; exit 8; }
 if [ -f "$LOCK" ]; then find "$LOCK" -mmin +30 -exec rm -f {} \; 2>/dev/null || true; fi
-trap 'rm -f "$LOCK"' EXIT
-touch "$LOCK"
+lock_release() { [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"; return 0; }
+trap 'lock_release' EXIT
+echo $$ > "$LOCK"
+[ -x "$OPS_DIR/bin/worker-reaper.sh" ] && "$OPS_DIR/bin/worker-reaper.sh" fleet-health-monitor 3600 | tail -2 || true
 
 CARD=""
 if [ -x "$KB" ] && [ "${DRYRUN:-0}" != "1" ]; then
-  kb_done() { [ -n "$CARD" ] && "$KB" done "$CARD" >/dev/null 2>&1 || true; }
-  kb_fail() { [ -n "$CARD" ] && "$KB" fail "$CARD" "$1" >/dev/null 2>&1 || true; }
+  kb_done() {
+    [ -n "$CARD" ] && "$KB" done "$CARD" >/dev/null 2>&1 || true
+    [ -x "$GUARD_FH" ] && "$GUARD_FH" pass "$AGENT" >/dev/null 2>&1 || true
+  }
+  # Backlog guard: kb_fail deletes the card (no blocked-lane debt) + ledger
+  kb_fail() { [ -n "$CARD" ] && "$KB" delete "$CARD" >/dev/null 2>&1 || true; [ -x "$GUARD_FH" ] && "$GUARD_FH" fail "$AGENT" "${2:-1}" "$1" >/dev/null 2>&1 || true; }
   kb_begin() {
     local t="night-run: $AGENT $(date +%F)" cid
     cid=$("$KB" latest --agent "$AGENT" 2>/dev/null || true)
@@ -87,8 +112,6 @@ if [ "$primary_state" = "FAIL" ]; then
     fallback="no — both primary and fallback down"
   fi
 fi
-# Legacy alias for docs that still check health.json:qwen — keep compat for one release, points at primary_state
-qwen_state="$primary_state"
 
 # Run probes sequentially (avoid thunder)
 gw_rc=1; curl -sf -m 5 "$GW_URL/health" >/dev/null 2>&1 && gw_rc=0
@@ -120,8 +143,6 @@ data={
   "ollama": "PASS" if ollama=="0" else "FAIL",
   "tailnet": tri(tail),
   "primary": primary,
-  # qwen retained as alias for one release (2026-09-04 → 2026-10-04) — same as primary (deprecated)
-  "qwen": primary,
   "fallback": fb,
   "generated_at": dt.datetime.now().isoformat(timespec="seconds")
 }
@@ -141,12 +162,12 @@ done
 # Primary model health tail — alias for fleet-health template
 "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" > "$INPUTS_TMP/primary.tail.txt" 2>&1 || echo "FAIL primary $PRIMARY_MODEL_ID not serving" > "$INPUTS_TMP/primary.tail.txt"
 # ternary-bonsai-2-27b:q2_0 :8555 is the PRIMARY — tail the live Ollama proxy log
-if [ -f "$RUN_DIR/gemma-8555.log" ]; then
-  tail -n 60 "$RUN_DIR/gemma-8555.log" > "$INPUTS_TMP/gemma-8555.tail.txt" 2>/dev/null || true
-  cp "$INPUTS_TMP/gemma-8555.tail.txt" "$INPUTS_TMP/gemma.tail.txt" 2>/dev/null || true
+if [ -f "$RUN_DIR/primary-8555.log" ]; then
+  tail -n 60 "$RUN_DIR/primary-8555.log" > "$INPUTS_TMP/primary-8555.tail.txt" 2>/dev/null || true
+  cp "$INPUTS_TMP/primary-8555.tail.txt" "$INPUTS_TMP/server.tail.txt" 2>/dev/null || true
 else
-  echo "(server log not written yet — run ops/bin/gemma-server.sh start)" > "$INPUTS_TMP/gemma.tail.txt"
-  echo "(server log not written yet — run ops/bin/gemma-server.sh start)" > "$INPUTS_TMP/gemma-8555.tail.txt"
+  echo "(server log not written yet — run ops/bin/primary-model-server.sh start)" > "$INPUTS_TMP/server.tail.txt"
+  echo "(server log not written yet — run ops/bin/primary-model-server.sh start)" > "$INPUTS_TMP/primary-8555.tail.txt"
 fi
 # Digests inventory
 ls -lh "$RESEARCH"/"$TODAY"-*.md 2>/dev/null | awk '{print $9, $5}' > "$INPUTS_TMP/digests.txt" || echo "(no digests for $TODAY yet)" > "$INPUTS_TMP/digests.txt"
@@ -169,7 +190,7 @@ L1_FILE="$RESEARCH/${TODAY}-fleet-health.md"
 import json,sys
 d=json.load(open(sys.argv[1]))
 for k in ["gateway","dashboard","twenty","buzz","ollama","tailnet","primary"]:
-    print(f"| {k} | {d.get(k, d.get('qwen','?'))} | health.json:{k} |")
+    print(f"| {k} | {d.get(k,'?')} | health.json:{k} |")
 PY
   echo ""
   echo "## Night jobs"
@@ -181,7 +202,7 @@ PY
   echo "## Raw evidence (L1)"
   echo ""
   echo "- health.json: \`$HEALTH_JSON\`"
-  for f in scheduler.tail.txt pre-night.tail.txt post-night.tail.txt primary.tail.txt gemma.tail.txt digests.txt; do
+  for f in scheduler.tail.txt pre-night.tail.txt post-night.tail.txt primary.tail.txt server.tail.txt digests.txt; do
     echo "- $f: $(wc -l < "$INPUTS_TMP/$f" 2>/dev/null | tr -d ' ') lines"
   done
   echo ""
@@ -203,12 +224,16 @@ PY
   if [ -s "$PROMPT_FILE" ]; then
     LLM_OUT="$RUN_DIR/${AGENT}.llm.md"
     echo "--- [$AGENT] L2 LLM synthesis (${TIMEOUT_SECS}s budget) ---"
-    "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file > "$LLM_OUT" 2>>"$LOG" &
+    "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file \
+      --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 120 > 0 ? TIMEOUT_SECS - 120 : TIMEOUT_SECS ))}" > "$LLM_OUT" 2>>"$LOG" &
     H_PID=$!
     ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
     set +e
     wait "$H_PID"; rc=$?
     kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+    if [ "$rc" -ne 0 ] && [ -x "$OPS_DIR/bin/worker-reaper.sh" ]; then
+      "$OPS_DIR/bin/worker-reaper.sh" "$AGENT" 0 | tail -3
+    fi
     set -e
     if [ $rc -eq 0 ] && grep -q "^# Fleet Health" "$LLM_OUT" 2>/dev/null; then
       # Validate LLM output has required sections

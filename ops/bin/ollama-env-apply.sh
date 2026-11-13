@@ -23,6 +23,12 @@
 set -u
 VAL="${1:-1}"
 CTX="${OLLAMA_CONTEXT_LENGTH_TARGET:-65536}"
+# 2026-11-13: a research agent's gap between tool turns is 2-4 min, so the 5 min
+# default keep-alive expired mid-run. Each expiry costs a ~100 s reload plus a
+# full re-prefill of the 20-60K context on the next turn — enough to blow a
+# 35 min slot on its own (measured: 3 sessions + 2 reloads = 7 tok/s prefill).
+# The model is the 24/7 fleet model anyway, so keep it resident.
+KA="${OLLAMA_KEEP_ALIVE_TARGET:--1}"
 LOG="${OLLAMA_ENV_LOG:-$(cd "$(dirname "$0")/../run" 2>/dev/null && pwd)/ollama-env.log}"
 PORT=11434
 log(){ echo "[$(date +%F_%T)] $*" >> "$LOG"; }
@@ -34,16 +40,19 @@ log(){ echo "[$(date +%F_%T)] $*" >> "$LOG"; }
 # Export the target values here so every (re)launch is self-consistent.
 export OLLAMA_NUM_PARALLEL="$VAL"
 export OLLAMA_CONTEXT_LENGTH="$CTX"
+export OLLAMA_KEEP_ALIVE="$KA"
 
-log "--- ollama-env-apply start (target OLLAMA_NUM_PARALLEL=$VAL) ---"
+log "--- ollama-env-apply start (target OLLAMA_NUM_PARALLEL=$VAL keep_alive=$KA) ---"
 launchctl setenv OLLAMA_NUM_PARALLEL "$VAL" || { log "FAIL launchctl setenv"; exit 1; }
-# keep-alive default is fine (5m); not touching model lifecycle here.
-log "set GUI-domain OLLAMA_NUM_PARALLEL=$VAL"
+launchctl setenv OLLAMA_KEEP_ALIVE "$KA" || { log "FAIL launchctl setenv KEEP_ALIVE"; exit 1; }
+log "set GUI-domain OLLAMA_NUM_PARALLEL=$VAL OLLAMA_KEEP_ALIVE=$KA"
 
 serve_pid(){ pgrep -f '/Applications/Ollama.app/Contents/Resources/ollama serve' | head -1; }
 port_up(){ curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -q 404 \
   || curl -s -m 3 "http://127.0.0.1:$PORT/api/version" >/dev/null 2>&1; }
-env_ok(){ local p; p=$(serve_pid); [ -n "$p" ] && ps eww -p "$p" 2>/dev/null | grep -q "OLLAMA_NUM_PARALLEL=$VAL"; }
+env_ok(){ local p; p=$(serve_pid); [ -n "$p" ] && ps eww -p "$p" 2>/dev/null \
+  | tr ' ' '\n' | grep -qx "OLLAMA_NUM_PARALLEL=$VAL" \
+  && ps eww -p "$p" 2>/dev/null | tr ' ' '\n' | grep -qx "OLLAMA_KEEP_ALIVE=$KA"; }
 
 if ! serve_pid >/dev/null; then
   log "server not running — launching Ollama.app"

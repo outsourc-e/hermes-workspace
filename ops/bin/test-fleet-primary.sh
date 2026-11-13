@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-fleet-gemma.sh — one-command fleet smoke (ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy)
+# test-fleet-primary.sh — one-command fleet smoke (ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy)
 # Verifies the unified model fleet and that each night agent can produce a digest without waiting for 01:00.
 # Safe anytime: uses FORCE=1 + short TIMEOUT_SECS + DRYRUN where destructive; never writes prod.
 # Companion: docs/ops/test-suite.md §J + docs/ops/model-policy.md

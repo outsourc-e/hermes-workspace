@@ -113,6 +113,18 @@ FAIL $(date +%F_%T): $(printf '%s' "$REASON" | sed "s/'/''/g")"
     echo "PASS $ID -> blocked"
     ;;
 
+  delete)
+    # 2026-11-09 backlog guard: failed/skipped runs remove their card instead of
+    # blocking it, so automated night cards never age into triage debt.
+    # Audit trail: ops/run/skip-ledger.jsonl (see run-guard.sh).
+    ID="${1:?usage: kanban.sh delete <id>}"
+    require_card "$ID"
+    db "delete from task_events where task_id='$(sqlq "$ID")';" >/dev/null 2>&1
+    db "delete from task_links where task_id='$(sqlq "$ID")';" >/dev/null 2>&1
+    db "delete from tasks where id='$(sqlq "$ID")';" >/dev/null
+    echo "PASS $ID -> deleted"
+    ;;
+
   done)
     ID="${1:?usage: kanban.sh done <id>}"
     require_card "$ID"

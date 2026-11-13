@@ -21,10 +21,16 @@ trap 'rm -rf "$FIX"' EXIT
 # ── hermetic ops copy: script derives OPS_DIR/WS_DIR from its own path ──
 mkdir -p "$FIX/ws/docs/ops" "$FIX/ws/ops"
 cp "$WS_REAL/ops/bin/run-night-agent.sh" "$WS_REAL/ops/bin/model-check.sh" \
-   "$WS_REAL/ops/bin/kanban.sh" "$FIX/ws/ops/bin/" 2>/dev/null || {
+   "$WS_REAL/ops/bin/kanban.sh" "$WS_REAL/ops/bin/cron-gate.sh" \
+   "$WS_REAL/ops/bin/worker-reaper.sh" "$WS_REAL/ops/bin/run-guard.sh" \
+   "$WS_REAL/ops/bin/cron-health.sh" "$WS_REAL/ops/bin/failure-reason.sh" \
+   "$FIX/ws/ops/bin/" 2>/dev/null || {
   mkdir -p "$FIX/ws/ops/bin"
   cp "$WS_REAL/ops/bin/run-night-agent.sh" "$WS_REAL/ops/bin/model-check.sh" \
-     "$WS_REAL/ops/bin/kanban.sh" "$FIX/ws/ops/bin/"
+     "$WS_REAL/ops/bin/kanban.sh" "$WS_REAL/ops/bin/cron-gate.sh" \
+     "$WS_REAL/ops/bin/worker-reaper.sh" "$WS_REAL/ops/bin/run-guard.sh" \
+     "$WS_REAL/ops/bin/cron-health.sh" "$WS_REAL/ops/bin/failure-reason.sh" \
+     "$FIX/ws/ops/bin/"
 }
 mkdir -p "$FIX/ws/ops/agents" "$FIX/ws/ops/config" "$FIX/ws/ops/lib" "$FIX/ws/ops/run" "$FIX/ws/docs/ops/research"
 cp "$WS_REAL/ops/agents/competitor-scout.md" "$WS_REAL/ops/agents/customer-watcher.md" \
@@ -54,6 +60,9 @@ h=$(date +%H)
 if [ "$h" -ge 0 ] && [ "$h" -le 6 ]; then
   echo "SKIP $CURRENT (inside night window)"
 else
+  # A fresh success stamp keeps the 2026-11-09 staleness catch-up gate from
+  # opening the day window (which is correct behaviour, not a window refusal).
+  date +%s > "$FIX/ws/ops/run/last-success-competitor-scout.stamp"
   out=$(env -u FORCE HERMES_BIN="$MOCK_REAL" "$RUNNER" competitor-scout 2>&1); rc=$?
   [ $rc -eq 5 ] && t_pass || t_fail "rc=$rc out=$out"
 fi

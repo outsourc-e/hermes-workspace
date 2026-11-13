@@ -6,6 +6,13 @@
 set -u
 PROMPT_FILE=""; prev=""
 for a in "$@"; do [ "$prev" = "--query-file" ] && PROMPT_FILE="$a"; prev="$a"; done
+# 2026-11-12: the real CLI accepts `--query-file -` and reads stdin (the runner
+# uses that to avoid a missing-file race on retry). Mirror it: buffer stdin to a
+# temp file, then keep the file-based logic below unchanged.
+if [ "$PROMPT_FILE" = "-" ]; then
+  PROMPT_FILE=$(mktemp /tmp/mock-cos-prompt.XXXXXX)
+  cat > "$PROMPT_FILE"
+fi
 [ -n "$PROMPT_FILE" ] && [ -f "$PROMPT_FILE" ] || { echo "mock: no prompt file" >&2; exit 3; }
 [ "${MOCK_SLOW:-0}" = "1" ] && { sleep 9999; exit 0; }
 [ "${MOCK_FAIL:-0}" = "1" ] && { echo "mock: simulated crash" >&2; exit 7; }

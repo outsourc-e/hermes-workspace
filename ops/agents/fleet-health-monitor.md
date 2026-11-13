@@ -6,15 +6,15 @@ INPUT DIR: {INPUT_DIR}
 KANBAN FILE: {KANBAN_FILE}
 HEALTH JSON: {HEALTH_JSON}
 
-CONTEXT: You run at 06:15 daily, after chief-of-staff (05:15) and all night agents (01:30-03:00). Your job is to synthesize — not to invent. Every line must trace to a file below.
+CONTEXT: You run at 06:15 daily, after chief-of-staff (05:15) and all night agents (01:50-04:05). Your job is to synthesize — not to invent. Every line must trace to a file below.
 
 INPUT FILES (read via file tools — every fact MUST come from these):
   Health matrix:       {HEALTH_JSON}       (machine JSON from run-fleet-health.sh: gateway, dashboard, Twenty, Buzz, primary, tailnet)
   Kanban board:        {KANBAN_FILE}       (Hermes Kanban cards — lanes ready/running/blocked/done)
   Scheduler log:       {INPUT_DIR}/scheduler.tail.txt
   Pre/post-night:      {INPUT_DIR}/pre-night.tail.txt , {INPUT_DIR}/post-night.tail.txt
-  Primary model tail:  {INPUT_DIR}/primary.tail.txt      (Gemma fleet health — primary ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy)
-  Model server tail:   {INPUT_DIR}/gemma.tail.txt           (live gemma-8555 proxy log — ternary-bonsai-2-27b:q2_0; legacy name qwen.tail.txt retired 2026-10-13)
+  Primary model tail:  {INPUT_DIR}/primary.tail.txt      (Primary fleet health — model ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy)
+  Model server tail:   {INPUT_DIR}/server.tail.txt          (live primary-8555 proxy log — ternary-bonsai-2-27b:q2_0; legacy gemma/qwen names retired 2026-11-09)
   Research digests:    {INPUT_DIR}/digests.txt           (ls + wc of docs/ops/research/<DATE>-*.md)
   Fallback note:       {INPUT_DIR}/fallback.txt          (whether primary ternary-bonsai-2-27b:q2_0 @8555 failed)
 

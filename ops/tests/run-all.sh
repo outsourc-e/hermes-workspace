@@ -16,7 +16,7 @@ SUITES=(
   "bin/test-scout-radar.sh"
   "bin/test-fleet-health.sh"
   "bin/test-ops-schedules.sh"
-  "bin/test-fleet-gemma.sh"
+  "bin/test-fleet-primary.sh"
   "tests/test-night-services.sh"
   "tests/test-cron-gate.sh"
 )
