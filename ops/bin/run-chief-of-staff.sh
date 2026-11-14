@@ -20,6 +20,9 @@ export PATH="$HOME/.local/bin:$HOME/.hermes/hermes-agent/venv/bin:/opt/homebrew/
 HERMES_BIN="${HERMES_BIN:-$(command -v hermes 2>/dev/null || echo "$HOME/.local/bin/hermes")}"
 if [ ! -x "$HERMES_BIN" ] && [ -x "$HOME/.hermes/hermes-agent/venv/bin/hermes" ]; then HERMES_BIN="$HOME/.hermes/hermes-agent/venv/bin/hermes"; fi
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Test seam: the batteries point these at hermetic doubles.
+COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
+ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
 # Model routing — locked 2026-10-11
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
 PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
@@ -268,21 +271,47 @@ PROMPT_FILE="$RUN_DIR/$AGENT.prompt"
 # 2026-11-12: composition moved into a function and re-run before EVERY attempt.
 # The old code composed once, then retried against a $PROMPT_FILE that something
 # removed between attempts → `Error: cannot read --query-file … (No such file)`.
+FLEET_LEGACY="${FLEET_LEGACY:-0}"
 _compose_prompt() {
-python3 - "$TPL" "$PROMPT_FILE" "$TODAY" "$ROSTER_PATH" "$INPUTS" "$HARVEST" "$GH_SNAPSHOT" \
-  "$INPUTS/crm-companies.txt" "$KB_MATRIX" "$PREV_BRIEF" "$KANBAN_FILE" <<'PY'
-import sys
-args = sys.argv[1:]
-tpl_path, out, today, roster, buzzd, harvest, ghsnap, crm, kb, prev, kanban = args
-tpl = open(tpl_path).read()
-txt = (tpl.replace("{DATE}", today).replace("{ROSTER_PATH}", roster)
-          .replace("{BUZZ_DIR}", buzzd).replace("{HARVEST_FILE}", harvest)
-          .replace("{GH_SNAPSHOT}", ghsnap).replace("{CRM_FILE}", crm)
-          .replace("{KB_MATRIX}", kb).replace("{PREV_BRIEF}", prev)
-          .replace("{KANBAN_FILE}", kanban))
-open(out, "w").write(txt)
+  # 2026-11-14: this used to hand the model eight FILE PATHS and let it read them
+  # with file tools — 11.6 calls and ~73K tokens per brief, 1.83M tokens last
+  # week. The facts are now assembled here, each source capped, into one dossier
+  # that fits a single call.
+  FACTS_FILE="$RUN_DIR/$AGENT.facts.md"
+  python3 - "$FACTS_FILE" "$ROSTER_PATH" "$INPUTS" "$HARVEST" "$GH_SNAPSHOT" \
+    "$INPUTS/crm-companies.txt" "$KB_MATRIX" "$PREV_BRIEF" "$KANBAN_FILE" <<'PY'
+import os, sys
+facts, roster, buzzd, harvest, ghsnap, crm, kb, prev, kanban = sys.argv[1:]
+
+def head(path, n):
+    try:
+        return open(path).read()[:n]
+    except Exception:
+        return "(no data)"
+
+out = ["## Roster\n" + head(roster, 1200)]
+buzz = []
+try:
+    for f in sorted(os.listdir(buzzd)):
+        if f.startswith("buzz-") and f.endswith(".txt"):
+            buzz.append(f"### {f[5:-4]}\n" + head(os.path.join(buzzd, f), 700))
+except OSError:
+    pass
+out.append("## Overnight Buzz\n" + ("\n".join(buzz) or "(no data)"))
+out.append("## Approval harvest\n" + head(harvest, 1600))
+out.append("## GitHub snapshot\n" + head(ghsnap, 1400))
+out.append("## CRM companies\n" + head(crm, 800))
+out.append("## Intel matrix\n" + head(kb, 900))
+out.append("## Kanban board\n" + head(kanban, 1200))
+out.append("## Previous brief\n" + head(prev, 1000))
+open(facts, "w").write("\n\n".join(out))
 PY
-[ -s "$PROMPT_FILE" ] || { echo "FAIL prompt composition produced empty file"; kb_fail "prompt composition empty" 12; exit 12; }
+  python3 - "$TPL" "$PROMPT_FILE" "$TODAY" "$FACTS_FILE" <<'PY'
+import sys
+tpl, out, today, facts = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4]
+open(out, "w").write(tpl.replace("{DATE}", today).replace("{FACTS}", open(facts).read()))
+PY
+  [ -s "$PROMPT_FILE" ] || { echo "FAIL prompt composition produced empty file"; kb_fail "prompt composition empty" 12; exit 12; }
 }
 _compose_prompt
 
@@ -295,21 +324,29 @@ REAP="$OPS_DIR/bin/worker-reaper.sh"
 _run_once() {
   _compose_prompt
   [ -x "$REAP" ] && "$REAP" chief-of-staff 0 >/dev/null 2>&1 || true
-  # `--query-file -` + stdin redirect: the shell opens the file before exec, so
-  # the CLI can never hit a missing-file race. --run-budget makes the gateway
-  # worker terminate itself at 80% instead of outliving the launcher.
-  "$HERMES_BIN" --profile chief-of-staff chat --query-file - -Q -t web,file \
-    --reasoning none --run-budget "$RUN_BUDGET" \
-    < "$PROMPT_FILE" > "$OUT_FILE" 2>>"$LOG" &
-  H_PID=$!
-  ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
-  set +e
-  wait "$H_PID"; rc=$?
-  kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
-  if [ "$rc" -ne 0 ] && [ -x "$REAP" ]; then
-    "$REAP" chief-of-staff 0 | tail -3
+  if [ "$FLEET_LEGACY" = "1" ]; then
+    "$HERMES_BIN" --profile chief-of-staff chat --query-file - -Q -t web,file \
+      --reasoning none --run-budget "$RUN_BUDGET" \
+      < "$PROMPT_FILE" > "$OUT_FILE" 2>>"$LOG" &
+    H_PID=$!
+    ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
+    set +e
+    wait "$H_PID"; rc=$?
+    kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+    if [ "$rc" -ne 0 ] && [ -x "$REAP" ]; then
+      "$REAP" chief-of-staff 0 | tail -3
+    fi
+    set +e
+    return $rc
   fi
-  # NOTE: stay non-errexit — the retry loop maps rc explicitly (see run-night-agent.sh).
+  "$ONESHOT_BIN" --prompt-file "$PROMPT_FILE" --out "$OUT_FILE" \
+    --max-out-tokens "${ONESHOT_MAX_OUT:-1800}" --max-in-tokens "${ONESHOT_MAX_IN:-14000}" \
+    --timeout "$TIMEOUT_SECS" 2>>"$LOG" &
+  O_PID=$!
+  ( sleep "$TIMEOUT_SECS" && kill -TERM "$O_PID" 2>/dev/null; sleep 15; kill -9 "$O_PID" 2>/dev/null ) >/dev/null 2>&1 & O_WD=$!
+  set +e
+  wait "$O_PID"; rc=$?
+  kill "$O_WD" 2>/dev/null; wait "$O_WD" 2>/dev/null
   set +e
   return $rc
 }
@@ -317,6 +354,10 @@ rc=0
 for attempt in 1 2; do
   _run_once; rc=$?
   [ $rc -eq 0 ] && break
+  if [ $rc -eq 10 ] || [ $rc -eq 11 ]; then
+    echo "WARN chief-of-staff writer rc=$rc (attempt $attempt) — retrying once after 5s"
+    sleep $((attempt*5)); continue
+  fi
   if [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ]; then
     echo "WARN chief-of-staff timed out attempt $attempt — retrying after gateway probe"
     curl -sf -m 5 http://127.0.0.1:8642/health >/dev/null 2>&1 || echo "WARN gateway not healthy before retry"

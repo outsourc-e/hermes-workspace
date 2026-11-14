@@ -32,6 +32,13 @@ cp "$WS_REAL/ops/bin/run-night-agent.sh" "$WS_REAL/ops/bin/model-check.sh" \
      "$WS_REAL/ops/bin/cron-health.sh" "$WS_REAL/ops/bin/failure-reason.sh" \
      "$FIX/ws/ops/bin/"
 }
+# 2026-11-14: the runner is one-shot by default (collect -> bounded delta ->
+# oneshot). Both are replaced here by hermetic doubles so the battery exercises
+# the runner's real control flow without network or model spend.
+cp "$WS_REAL/ops/tests/fixtures/mock-collect.py" "$FIX/ws/ops/bin/collect.py"
+cp "$WS_REAL/ops/tests/fixtures/mock-oneshot.py" "$FIX/ws/ops/bin/oneshot.py"
+chmod +x "$FIX/ws/ops/bin/collect.py" "$FIX/ws/ops/bin/oneshot.py"
+
 mkdir -p "$FIX/ws/ops/agents" "$FIX/ws/ops/config" "$FIX/ws/ops/lib" "$FIX/ws/ops/run" "$FIX/ws/docs/ops/research"
 cp "$WS_REAL/ops/agents/competitor-scout.md" "$WS_REAL/ops/agents/customer-watcher.md" \
    "$WS_REAL/ops/agents/partner-radar.md" "$FIX/ws/ops/agents/"
@@ -80,7 +87,8 @@ printf 'Acme Corp\n# comment\n\nGlobex\n' > "$FIX/ws/ops/config/competitors.txt"
 out=$(run_sr sr04 competitor-scout 2>&1); rc=$?
 P="$FIX/ws/ops/run/competitor-scout.prompt"
 if [ $rc -eq 0 ] && [ -f "$P" ] && grep -q "Acme Corp" "$P" && grep -q "Globex" "$P" \
-   && ! grep -q "{LIST}" "$P" && ! grep -q "# comment" "$P"; then
+   && ! grep -q "{LIST}" "$P" && ! grep -q "{DELTA}" "$P" \
+   && ! grep -q "# comment" "$P"; then
   t_pass
 else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
 
@@ -89,7 +97,8 @@ t_start "SR05 partner prompt has list substituted"
 printf 'Initech\n' > "$FIX/ws/ops/config/partners.txt"
 out=$(run_sr sr05 partner-radar 2>&1); rc=$?
 P="$FIX/ws/ops/run/partner-radar.prompt"
-if [ $rc -eq 0 ] && grep -q "Initech" "$P" && ! grep -q "{LIST}" "$P"; then
+if [ $rc -eq 0 ] && grep -q "Initech" "$P" && ! grep -q "{LIST}" "$P" \
+   && ! grep -q "{DELTA}" "$P"; then
   t_pass
 else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
 
@@ -148,6 +157,31 @@ out=$(run_sr sr12 competitor-scout 2>&1); rc=$?
 cp "$WS_REAL/ops/config/model.env" "$FIX/ws/ops/config/model.env"
 if [ $rc -eq 0 ] && echo "$out" | grep -q "neither primary nor fallback serving"; then
   t_pass
+else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
+
+# ── SR13 no-change delta: runner exits 0 without a model call ──
+t_start "SR13 no-change delta skips the model (0 calls)"
+out=$(MOCK_COLLECT=none run_sr sr13 competitor-scout 2>&1); rc=$?
+F="$FIX/ws/docs/ops/research/$(date +%F)-competitor-scout.md"
+if [ $rc -eq 0 ] && echo "$out" | grep -q "0 model calls" \
+   && [ -f "$F" ] && grep -q "No new material" "$F"; then
+  t_pass
+else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
+
+# ── SR14 collector outage: red, but still no model spend ──
+t_start "SR14 total collector outage fails without model spend"
+out=$(MOCK_COLLECT_RC=10 run_sr sr14 competitor-scout 2>&1); rc=$?
+if [ $rc -eq 10 ] && echo "$out" | grep -q "0 model calls"; then
+  t_pass
+else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
+
+# ── SR15 rollback path: FLEET_LEGACY=1 still runs the multi-turn agent ──
+t_start "SR15 legacy multi-turn path still works (FLEET_LEGACY=1)"
+out=$(env FORCE=1 FLEET_LEGACY=1 HERMES_KANBAN_DB="$KBDB" HERMES_BIN="$MOCK_REAL" \
+      TIMEOUT_SECS=20 "$RUNNER" competitor-scout 2>&1); rc=$?
+if [ $rc -eq 0 ] && echo "$out" | grep -q "collector:"; then
+  t_fail "legacy path still consulted the collector"
+elif [ $rc -eq 0 ]; then t_pass
 else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
 
 echo

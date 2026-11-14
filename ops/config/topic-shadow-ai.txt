@@ -1,0 +1,7 @@
+# topic-shadow-ai — Google News query targets for the nightly topic digest.
+# One query phrase per line. Dedupe is against ops/state/snapshots.db, so a
+# headline is delivered once. Relevance filtering is OFF for topics: a headline
+# rarely contains the exact phrase, and the model does the topical cut.
+shadow AI
+shadow AI security
+unsanctioned AI use

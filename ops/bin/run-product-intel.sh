@@ -24,6 +24,9 @@ export PATH="$HOME/.local/bin:$HOME/.hermes/hermes-agent/venv/bin:/opt/homebrew/
 HERMES_BIN="${HERMES_BIN:-$(command -v hermes 2>/dev/null || echo "$HOME/.local/bin/hermes")}"
 if [ ! -x "$HERMES_BIN" ] && [ -x "$HOME/.hermes/hermes-agent/venv/bin/hermes" ]; then HERMES_BIN="$HOME/.hermes/hermes-agent/venv/bin/hermes"; fi
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Test seam: the batteries point these at hermetic doubles.
+COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
+ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
 # Model routing — locked 2026-10-11 to ternary-bonsai-2-27b:q2_0 (:8555 via Ollama proxy)
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
 PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
@@ -162,38 +165,125 @@ if [ "${CATCHUP:-0}" = "1" ] && [ -z "$CARD" ]; then
   exit 0
 fi
 
-# --- 6. compose prompt ---
-PROMPT=$(python3 - "$PROMPT_TPL" "$MODE" "$(date +%F)" "$KB_DIR" "$LIST" <<'PY'
-import sys
-tpl,mode,today,kb,targets=open(sys.argv[1]).read(),*sys.argv[2:]
-lst="\n".join(f"- {line}" for line in targets.splitlines() if line.strip())
-print(tpl.replace("{MODE}",mode).replace("{DATE}",today)
-        .replace("{KB_DIR}",kb).replace("{TARGETS_LIST}",lst or "(none)"))
-PY
-)
-PROMPT_FILE="$RUN_DIR/$AGENT.prompt"; printf '%s' "$PROMPT" > "$PROMPT_FILE"
-
-# --- 7. run headless via product-intel profile (primary ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy, file+web toolsets), hard timeout ---
+# --- 6. deterministic collection: only changed pages reach the model ---
+# 2026-11-14: this runner used web+file tools in a 12-16 turn loop. One DEEP run
+# traversed 290K tokens (246K chars of tool output, 81% of final context) to
+# produce a 1.7K-token digest. collect.py now diffs the target pages and passes
+# only added paragraphs; an unchanged cycle makes NO model call.
 TODAY=$(date +%F)
 if [ "$MODE" = "DEEP" ]; then
   OUT_FILE="$RESEARCH/${TODAY}-${AGENT}.md"
 else
   OUT_FILE="$RESEARCH/${TODAY}-${AGENT}-delta.md"
 fi
+FLEET_LEGACY="${FLEET_LEGACY:-0}"
+DOSSIER="$RUN_DIR/$AGENT.delta.md"
+NO_MODEL=0
+if [ "$FLEET_LEGACY" != "1" ]; then
+  COLLECT_RC=0
+  "$COLLECT_BIN" pages --agent "$AGENT" --targets "$TARGETS_CFG" \
+    --out "$DOSSIER" --per-target-chars "${COLLECT_CHARS:-1400}" 2>>"$LOG" || COLLECT_RC=$?
+  if [ "$COLLECT_RC" = "3" ]; then
+    echo "FAIL $AGENT no usable URL targets in $TARGETS_CFG (rc=3)"
+    kb_gate_skip "$AGENT: no usable URL targets" 3
+    exit 3
+  fi
+  if [ "$COLLECT_RC" != "0" ]; then
+    # Total outage (every fetch failed) must be red, not "no change" — see the
+    # same guard in run-night-agent.sh.
+    { echo "## Product Intel Delta — $TODAY"
+      echo
+      echo "### Changes"
+      echo "Collection failed (collector rc=$COLLECT_RC) — no page was fetched. No model call was made."
+    } > "$OUT_FILE"
+    echo "FAIL $AGENT collector rc=$COLLECT_RC (see $LOG) — 0 model calls"
+    kb_fail "collector rc=$COLLECT_RC (fetch/parse outage)" 10
+    exit 10
+  fi
+  DELTA_LINE=$(grep -m1 '^DELTA ' "$DOSSIER" 2>/dev/null || true)
+  CHANGED=$(printf '%s' "$DELTA_LINE" | sed -n 's/.* changed=\([0-9][0-9]*\).*/\1/p')
+  echo "collector: ${DELTA_LINE:-no DELTA line}"
+  if [ "${CHANGED:-0}" = "0" ]; then
+    NO_MODEL=1
+    if [ "$MODE" = "DEEP" ]; then
+      { echo "# Product Intel Report — $TODAY"
+        echo
+        echo "## 1. Executive summary"
+        echo "- No change observed on any target this cycle."
+        echo
+        echo "## 2. Changes observed"
+        echo "No change observed."
+        echo
+        echo "## 3. Needs decision"
+        echo "- none"
+        echo
+        echo "## 4. What did we miss"
+        echo "- All targets unchanged; no new coverage gap detected."
+        echo
+        echo "## 6. Candidate targets"
+        echo "- none"
+        echo
+        echo "## 5. Sources"
+        while IFS='|' read -r n u _rest; do
+          case "$n" in \#*|"") continue;; esac
+          echo "- $u"
+        done < "$TARGETS_CFG"
+      } > "$OUT_FILE"
+    else
+      { echo "## Product Intel Delta — $TODAY"
+        echo
+        echo "### Changes"
+        echo "No change observed."
+      } > "$OUT_FILE"
+    fi
+    echo "PASS $AGENT → no page changes, 0 model calls"
+  fi
+fi
+
+# --- compose prompt: template + delta (or legacy target list) ---
+PROMPT_SRC="$DOSSIER"
+[ "$FLEET_LEGACY" = "1" ] && PROMPT_SRC="$TARGETS_CFG"
+PROMPT=$(python3 - "$PROMPT_TPL" "$MODE" "$TODAY" "$PROMPT_SRC" <<'PY'
+import sys
+tpl,mode,today,src=open(sys.argv[1]).read(),sys.argv[2],sys.argv[3],sys.argv[4]
+payload=open(src).read()
+print(tpl.replace("{MODE}",mode).replace("{DATE}",today)
+        .replace("{DELTA}",payload).replace("{TARGETS_LIST}",payload)
+        .replace("{KB_DIR}",""))
+PY
+)
+PROMPT_FILE="$RUN_DIR/$AGENT.prompt"; printf '%s' "$PROMPT" > "$PROMPT_FILE"
+if [ "$NO_MODEL" = "1" ]; then
+  kb_done
+  echo "PASS $AGENT → $OUT_FILE (no change, 0 model calls)"
+  exit 0
+fi
+MAX_OUT="${ONESHOT_MAX_OUT:-700}"
+[ "$MODE" = "DEEP" ] && MAX_OUT="${ONESHOT_MAX_OUT_DEEP:-2200}"
 _run_once() {
   [ -x "$OPS_DIR/bin/worker-reaper.sh" ] && "$OPS_DIR/bin/worker-reaper.sh" product-intel 0 >/dev/null 2>&1 || true
-  "$HERMES_BIN" --profile product-intel chat --query-file "$PROMPT_FILE" -Q -t web,file \
-    --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 > 0 ? TIMEOUT_SECS - 300 : TIMEOUT_SECS ))}" \
-    > "$OUT_FILE" 2>>"$LOG" &
-  H_PID=$!
-  ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
-  set +e
-  wait "$H_PID"; rc=$?
-  kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
-  if [ "$rc" -ne 0 ] && [ -x "$OPS_DIR/bin/worker-reaper.sh" ]; then
-    "$OPS_DIR/bin/worker-reaper.sh" product-intel 0 | tail -3
+  if [ "$FLEET_LEGACY" = "1" ]; then
+    "$HERMES_BIN" --profile product-intel chat --query-file "$PROMPT_FILE" -Q -t web,file \
+      --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 > 0 ? TIMEOUT_SECS - 300 : TIMEOUT_SECS ))}" \
+      > "$OUT_FILE" 2>>"$LOG" &
+    H_PID=$!
+    ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
+    set +e
+    wait "$H_PID"; rc=$?
+    kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+    if [ "$rc" -ne 0 ] && [ -x "$OPS_DIR/bin/worker-reaper.sh" ]; then
+      "$OPS_DIR/bin/worker-reaper.sh" product-intel 0 | tail -3
+    fi
+    set +e
+    return $rc
   fi
-  # NOTE: stay non-errexit — the retry loop maps rc explicitly (see run-night-agent.sh).
+  "$ONESHOT_BIN" --prompt-file "$PROMPT_FILE" --out "$OUT_FILE" \
+    --max-out-tokens "$MAX_OUT" --timeout "$TIMEOUT_SECS" 2>>"$LOG" &
+  O_PID=$!
+  ( sleep "$TIMEOUT_SECS" && kill -TERM "$O_PID" 2>/dev/null; sleep 15; kill -9 "$O_PID" 2>/dev/null ) >/dev/null 2>&1 & O_WD=$!
+  set +e
+  wait "$O_PID"; rc=$?
+  kill "$O_WD" 2>/dev/null; wait "$O_WD" 2>/dev/null
   set +e
   return $rc
 }
@@ -201,6 +291,10 @@ rc=0
 for attempt in 1 2; do
   _run_once; rc=$?
   [ $rc -eq 0 ] && break
+  if [ $rc -eq 10 ] || [ $rc -eq 11 ]; then
+    echo "WARN $AGENT writer rc=$rc (attempt $attempt) — retrying once after 5s"
+    sleep $((attempt*5)); continue
+  fi
   if [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ]; then
     echo "WARN $AGENT timed out attempt $attempt — retrying after gateway probe"
     curl -sf -m 5 http://127.0.0.1:8642/health >/dev/null 2>&1 || echo "WARN gateway not healthy before retry"
@@ -233,11 +327,22 @@ fi
 validate() {
   if [ "$MODE" = "DEEP" ]; then
     REPORT="$KB_DIR/report-$TODAY.md"
+    if [ "$FLEET_LEGACY" != "1" ]; then
+      # One-shot path: the model cannot write files, so OUT_FILE *is* the
+      # report. No auto-recover heuristics — promote it when the sections are
+      # there, fail loudly when they are not.
+      [ -s "$OUT_FILE" ] || { echo "FAIL deep report empty: $OUT_FILE"; return 1; }
+      for sec in "## 1. Executive summary" "## 2. Changes observed" "## 3. Needs decision" "## 4. What did we miss" "## 5. Sources" "## 6. Candidate targets"; do
+        grep -q "^$sec" "$OUT_FILE" || { echo "FAIL deep report section missing: $sec"; return 1; }
+      done
+      grep -qi "^# .*Product Intel" "$OUT_FILE" || echo "WARN deep report has no '# … Product Intel' title (soft)"
+      cp "$OUT_FILE" "$REPORT"
+    else
     # Auto-recover: if LLM printed the report to stdout (OUT_FILE) but forgot to write REPORT file,
     # promote OUT_FILE to REPORT when it has the required sections.
     if [ ! -f "$REPORT" ] && [ -f "$OUT_FILE" ]; then
       hits=0
-      for sec in "## 1. Executive summary" "## 2. Changes observed" "## 7. Sources"; do
+      for sec in "## 1. Executive summary" "## 2. Changes observed" "## 5. Sources"; do
         grep -q "^$sec" "$OUT_FILE" && hits=$((hits+1))
       done
       if [ $hits -ge 3 ] && grep -q "^# Product Intel Report" "$OUT_FILE"; then
@@ -247,9 +352,10 @@ validate() {
       fi
     fi
     [ -f "$REPORT" ] || { echo "FAIL deep report missing: $REPORT (agent did not write file via file tool)"; return 1; }
-    for sec in "## 1. Executive summary" "## 2. Changes observed" "## 5. Needs decision" "## 6. What did we miss" "## 7. Sources"; do
+    for sec in "## 1. Executive summary" "## 2. Changes observed" "## 3. Needs decision" "## 4. What did we miss" "## 5. Sources"; do
       grep -q "^$sec" "$REPORT" || { echo "FAIL deep report section missing: $sec"; return 1; }
     done
+    fi
     # Soft-check target names (warn, don't hard-fail if one vendor not mentioned by name)
     while IFS= read -r line; do
       case "$line" in \#*|"") continue;; esac
@@ -267,6 +373,56 @@ validate || { log "validation failed"; kb_fail "output validation failed"; exit 
 
 # --- 9. publish (deep: Obsidian + Buzz; light: Buzz short digest) ---
 CAND_TODAY="$KB_DIR/candidates/$TODAY-candidates.md"
+# 2026-11-14: the multi-turn agent wrote this file itself with file tools. The
+# one-shot writer cannot, so section 6 of the report is machine-read here.
+if [ "$MODE" = "DEEP" ] && [ "$FLEET_LEGACY" != "1" ] && [ ! -f "$CAND_TODAY" ]; then
+  python3 - "$OUT_FILE" "$TARGETS_CFG" "$CAND_TODAY" <<'PY'
+import os, re, sys
+report, cfg, out = sys.argv[1:4]
+known = set()
+try:
+    for line in open(cfg):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            known.add(line.split("|")[0].strip().lower())
+except OSError:
+    pass
+known |= {"ai-protect", "privacyscrubber"}
+txt = open(report, errors="replace").read()
+m = re.search(r"^## 6\. Candidate targets\s*$(.*?)(?=^## |\Z)", txt, re.M | re.S)
+if not m:
+    sys.exit(0)
+rows = []
+for line in m.group(1).splitlines():
+    line = line.strip()
+    if not line.startswith("- "):
+        continue
+    body = line[2:].strip()
+    if not body or body.lower() in ("none", "- none"):
+        continue
+    parts = [p.strip() for p in re.split(r"\s+[\u2014-]\s+", body)]
+    if len(parts) < 3:
+        continue
+    name, url, typ = parts[0], parts[1], parts[2]
+    if not name or name.lower() in known:
+        continue
+    if typ not in ("competitor", "partner-candidate"):
+        continue
+    if not re.match(r"^https?://", url):
+        url = "[unknown]"
+    rows.append((name, url, typ))
+if not rows:
+    sys.exit(0)
+os.makedirs(os.path.dirname(out), exist_ok=True)
+with open(out, "w") as f:
+    f.write(f"# Candidate Targets — {os.path.basename(out).split('-')[0]}\n\n")
+    f.write("| Candidate | URL | Cluster guess | Why discovered (seed keyword) | Suggested type |\n")
+    f.write("|---|---|---|---|---|\n")
+    for n, u, t in rows:
+        f.write(f"| {n} | {u} | unknown | seen in delta | {t} |\n")
+print(f"candidates: {len(rows)} proposed")
+PY
+fi
 POSTED=""
 chan_id() { # channel NAME -> UUID (empty if unknown)
   BUZZ_PRIVATE_KEY="${!VKEY}" BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-http://localhost:3010}" \

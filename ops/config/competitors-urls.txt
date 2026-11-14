@@ -1,0 +1,7 @@
+# competitor-scout — site watchlist for deterministic page diffs.
+# Name|URL, one per line. The nightly job diffs these pages and only sends
+# changed paragraphs to the model (collect.py pages). News is a second signal
+# from competitors.txt (collect.py news).
+Protecto|https://www.protecto.ai/
+Nightfall AI|https://www.nightfall.ai/
+Harmonic Security|https://www.harmonic.security/

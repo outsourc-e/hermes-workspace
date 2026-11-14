@@ -13,6 +13,8 @@ ROSTER="$WS_DIR/ops/config/cos-staff.txt"
 REPOCFG="$WS_DIR/ops/config/cos-repos.txt"
 KB_MATRIX="$WS_DIR/docs/ops/intel/knowledge-base/comparison-matrix.md"
 FIX="$(mktemp -d /tmp/cos-test.XXXXXX)"
+# 2026-11-14: one-shot path (facts dossier -> one call). Hermetic double only.
+export ONESHOT_BIN="$WS_DIR/ops/tests/fixtures/mock-oneshot.py"
 TODAY=$(date +%F)
 VERBOSE="${1:-}"
 PASS=0; FAIL=0; CURRENT=""
@@ -51,9 +53,11 @@ out=$(FORCE=1 DRYRUN=1 STATE_DIR="$sdir" HERMES_BIN="$MOCK" "$RUNNER" 2>&1); rc=
 # ── CS03 prompt substitution ────────────────────────────────────────────────
 t_start "CS03 prompt placeholders substituted + input paths injected"
 out=$(run_cos cs03 >/dev/null 2>&1); P="$FIX/state-cs03/chief-of-staff.prompt"
-left=$(grep -cE '\{(DATE|ROSTER_PATH|BUZZ_DIR|HARVEST_FILE|GH_SNAPSHOT|CRM_FILE|KB_MATRIX|PREV_BRIEF)\}' "$P")
-[ "$left" = "0" ] && grep -q '^DATE: ' "$P" && grep -q "$ROSTER" "$P" && grep -q "$KB_MATRIX" "$P" \
-  && t_pass || t_fail "leftovers=$left"
+# 2026-11-14: the prompt now carries one assembled FACTS dossier instead of
+# eight input paths (the model no longer reads files).
+left=$(grep -cE '\{(DATE|FACTS|ROSTER_PATH|KB_MATRIX|BUZZ_DIR|HARVEST_FILE)\}' "$P")
+[ "$left" = "0" ] && grep -q '^DATE: ' "$P" && grep -q '^FACTS$' "$P" \
+  && grep -q '^## Roster' "$P" && t_pass || t_fail "leftovers=$left"
 
 # ── CS04 guardrail clauses ──────────────────────────────────────────────────
 t_start "CS04 guardrail clauses in template"

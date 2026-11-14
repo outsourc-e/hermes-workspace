@@ -151,6 +151,9 @@ ops/backups/
 ops/run/*
 !ops/run/b*/
 !ops/run/r7*/
+# ops runtime state: the snapshot/delta store is rebuilt from the web and must
+# never be committed (it would make every clone look "already seen")
+ops/state/
 # ops secrets — never commit
 ops/secrets/
 temp_*.py

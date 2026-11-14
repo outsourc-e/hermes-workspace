@@ -1,9 +1,10 @@
 # System Operations Manual — Migration, Team, Compliance, Communication
 
-> Version: 1.5 · 2026-11-11 · Owner: A. Nahrgang
+> Version: 1.6 · 2026-11-14 · Owner: A. Nahrgang
 > This is the handbook for running, extending, migrating and certifying the platform.
 > Model policy locked: `ternary-bonsai-2-27b:q2_0` (Ollama `:11434`, proxied to `:8555`, unified primary+fallback+aux) — see [model-policy.md](./model-policy.md) + `ops/config/model.env`. Qwen fleet (llama.cpp `:8555`) retired 2026-10-11.
 > Serving layout since 2026-11-11: **one Ollama serve, one 64K slot** (`OLLAMA_NUM_PARALLEL=1`, `n_slots=1`, KV 4096 MiB, ≈11.4 GiB resident) — see [ollama-serving-runbook.md](./ollama-serving-runbook.md). The `:21434` second lane is retired.
+> Research fleet since 2026-11-14: **deterministic collect + one model call** (no tools, 0 calls when nothing changed) — see §10 + [2026-11-14-fleet-oneshot-architecture.md](./2026-11-14-fleet-oneshot-architecture.md).
 > Deep-dive companions: [server-migration-runbook.md](./server-migration-runbook.md) (command-level) · [co-founder-onboarding.md](./co-founder-onboarding.md) · [test-suite.md](./test-suite.md) · [model-policy.md](./model-policy.md) · [ollama-serving-runbook.md](./ollama-serving-runbook.md)
 
 ---
@@ -162,3 +163,51 @@ The fleet is served by **one** Ollama instance. Full detail, memory tables, veri
 **The env trap that cost three failed restarts.** Slot count is decided by four layers, and `launchctl setenv` is the *weakest*: `open -a` hands the calling shell's environment to Ollama.app, and the Electron/runningboard job stores that snapshot and outranks the GUI-domain value. A shell still exporting `OLLAMA_NUM_PARALLEL=3` therefore produces a 3-slot server however often you call `launchctl setenv … 1`, and restarting only `ollama serve` re-uses the snapshot. `ops/bin/ollama-env-apply.sh` now exports `OLLAMA_NUM_PARALLEL`/`OLLAMA_CONTEXT_LENGTH` itself, quits the Electron main, and relaunches the whole app. Never "fix" the slot count by restarting just the serve.
 
 **When to add capacity.** Only if a second request is visibly waiting minutes behind the first: run `bash ops/bin/ollama-env-apply.sh 2` (≈15.4 GiB) and persist the argument in both copies of `com.ops.ollama-env.plist`. Do not re-enable `:21434` — one instance shares the weights, a second instance duplicates them. Hermes needs **at least 64K per request**; 64K is what is served. `262,144` is the model's native maximum (`n_ctx_train`), not a setting, and 128K/256K only raise the KV reservation (8/16 GiB per slot) without making short prompts slower.
+
+---
+
+## 10. One-shot fleet — collect deterministically, call the model once (2026-11-14)
+
+Full design, observed failure modes, diagnosis recipes and rollback live in
+[2026-11-14-fleet-oneshot-architecture.md](./2026-11-14-fleet-oneshot-architecture.md);
+the measurements are in
+[2026-11-14-token-and-resource-audit.md](./2026-11-14-token-and-resource-audit.md).
+This is the operator summary.
+
+**Shape.** Research jobs no longer run a multi-turn `hermes chat -t web,file`
+agent. `ops/bin/collect.py` fetches and diffs deterministically (Google News RSS
+deduped in SQLite, page snapshots diffed paragraph by paragraph) and emits a
+bounded `DELTA` block. If nothing is new or changed the runner writes a
+no-change artifact and exits — **zero model calls**. Otherwise
+`ops/bin/oneshot.py` makes exactly one `/api/chat` request with no tools, no
+session and a hard input/output cap, and the runner validates the headings.
+
+| | before | after |
+|---|---|---|
+| product-intel DEEP | 13 calls, ~290K tokens traversed, 29 min | 1 call, 674 in / 284 out, 17 s |
+| competitor-scout | 38 sessions/week, 826K in tokens/week | 1 call or 0, ~400 in |
+| fleet whole | 4.63 M billed input/week | ~40 K/week projected |
+
+**Residency.** `gemma4:12b` (pi) stays resident on its own 65K slot. The fleet
+holds **one** 65K context at a time: `oneshot.py` takes an exclusive slot at
+`ops/state/fleet-slot.lock` (stale/dead-owner slots are reclaimed; a full wait
+exits 13). `num_ctx` is sized per call in 8K steps so a 400-token prompt does not
+reserve 64K of KV. Do not run manual rehearsals inside 01:40–06:45.
+
+**Cron.** All 12 scheduled jobs are `no_agent` — the script's stdout is delivered
+verbatim, empty stdout delivers nothing, a non-zero exit raises an alert. Three
+former agent jobs became scripts: `shadow_ai_update.sh` (0 calls),
+`lusha_digest.sh` (0 calls), `topic_digest.sh` (collect + one selection call).
+The five `synth.py` distillers are hash-gated on their raw input (0 calls when
+the bytes are unchanged).
+
+**Exit codes you will see in `ops/run/<agent>.log`.** `collect.py`: 0 ok
+(includes nothing new), 3 no usable targets, 10 **total** outage — every target
+failed, never "no change". `oneshot.py`: 10 transport, 11 empty output, 12 hit
+the output cap (hard failure), 13 fleet slot busy.
+
+**Rollback.** `FLEET_LEGACY=1 ops/bin/run-night-agent.sh <agent>` (and the
+product-intel/chief/fleet-health equivalents) runs the old multi-turn path for
+one job without a deploy. The archived cron prompts are in §9 of the
+architecture doc.
+

@@ -1,0 +1,3 @@
+# partner-radar — site watchlist for deterministic page diffs.
+# Name|URL, one per line. News for partners.txt is the second signal.
+TrueFoundry|https://www.truefoundry.com/

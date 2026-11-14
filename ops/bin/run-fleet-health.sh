@@ -8,6 +8,9 @@ export PATH="$HOME/.local/bin:$HOME/.hermes/hermes-agent/venv/bin:/opt/homebrew/
 HERMES_BIN="${HERMES_BIN:-$(command -v hermes 2>/dev/null || echo "$HOME/.local/bin/hermes")}"
 if [ ! -x "$HERMES_BIN" ] && [ -x "$HOME/.hermes/hermes-agent/venv/bin/hermes" ]; then HERMES_BIN="$HOME/.hermes/hermes-agent/venv/bin/hermes"; fi
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Test seam: the batteries point these at hermetic doubles.
+COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
+ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
 # Model routing — locked 2026-10-11
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
 PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
@@ -210,51 +213,95 @@ PY
 } > "$L1_FILE"
 echo "L1 written: $L1_FILE ($(wc -l < "$L1_FILE") lines)"
 
-# ── L2: LLM synthesis (optional, bounded) ─────────────────────────
+# ── L2: one-shot note (skipped entirely when everything is green) ──────
+# 2026-11-14: L2 was a 15-min hermes agent with web+file tools that made 11
+# calls / ~75K tokens to restate a JSON file. It is now one call over a bounded
+# FACTS dossier, and it does not run at all when every probe is PASS.
 OUT_FILE="$L1_FILE"
 PROMPT_FILE="$RUN_DIR/$AGENT.prompt"
-if [ "${SKIP_LLM:-0}" != "1" ]; then
+FACTS_FILE="$RUN_DIR/$AGENT.facts.md"
+FLEET_LEGACY="${FLEET_LEGACY:-0}"
+ALL_GREEN=$(python3 - "$HEALTH_JSON" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+bad = [k for k in ("gateway", "dashboard", "twenty", "buzz", "ollama", "primary")
+       if d.get(k) not in ("PASS", "SKIP")]
+print("1" if not bad else "0")
+PY
+)
+FAILED_TODAY=$(awk -F'\t' -v d="$TODAY" '$3=="blocked" && index($4,d){n++} END{print n+0}' "$KANBAN_FILE" 2>/dev/null || echo 0)
+if [ "${SKIP_LLM:-0}" = "1" ]; then
+  echo "SKIP_LLM=1 — keeping L1 only"
+elif [ "$ALL_GREEN" = "1" ] && [ "${FAILED_TODAY:-0}" = "0" ]; then
+  echo "L2 skipped: all probes PASS and no blocked card for $TODAY — 0 model calls"
+  log "L2 skipped all-green"
+elif [ "$FLEET_LEGACY" = "1" ]; then
   python3 - "$TPL" "$PROMPT_FILE" "$TODAY" "$INPUTS_TMP" "$KANBAN_FILE" "$HEALTH_JSON" <<'PY'
 import sys
-tpl_path,out,today,indir,kanban,health = sys.argv[1:7]
-tpl=open(tpl_path).read()
-txt=tpl.replace("{DATE}",today).replace("{INPUT_DIR}",indir).replace("{KANBAN_FILE}",kanban).replace("{HEALTH_JSON}",health)
-open(out,"w").write(txt)
+tpl_path, out, today, indir, kanban, health = sys.argv[1:7]
+tpl = open(tpl_path).read()
+open(out, "w").write(tpl.replace("{DATE}", today).replace("{INPUT_DIR}", indir)
+                     .replace("{KANBAN_FILE}", kanban).replace("{HEALTH_JSON}", health)
+                     .replace("{FACTS}", ""))
 PY
-  if [ -s "$PROMPT_FILE" ]; then
-    LLM_OUT="$RUN_DIR/${AGENT}.llm.md"
-    echo "--- [$AGENT] L2 LLM synthesis (${TIMEOUT_SECS}s budget) ---"
-    "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file \
-      --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 120 > 0 ? TIMEOUT_SECS - 120 : TIMEOUT_SECS ))}" > "$LLM_OUT" 2>>"$LOG" &
-    H_PID=$!
-    ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
-    set +e
-    wait "$H_PID"; rc=$?
-    kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
-    if [ "$rc" -ne 0 ] && [ -x "$OPS_DIR/bin/worker-reaper.sh" ]; then
-      "$OPS_DIR/bin/worker-reaper.sh" "$AGENT" 0 | tail -3
-    fi
-    set -e
-    if [ $rc -eq 0 ] && grep -q "^# Fleet Health" "$LLM_OUT" 2>/dev/null; then
-      # Validate LLM output has required sections
-      if grep -q "## Health matrix" "$LLM_OUT" && grep -q "## Night jobs" "$LLM_OUT"; then
-        cp "$LLM_OUT" "$OUT_FILE"
-        echo "L2 LLM synthesis accepted → $OUT_FILE"
-        log "L2 accepted"
-      else
-        echo "WARN L2 output missing required sections — keeping L1"
-        echo "" >> "$OUT_FILE"; echo "> \u26a0\ufe0f LLM output incomplete — see $LLM_OUT" >> "$OUT_FILE"
-      fi
-    else
-      echo "WARN L2 hermes rc=$rc or missing header — keeping L1 (slow-model degrade)"
-      echo "" >> "$OUT_FILE"; echo "> \u26a0\ufe0f LLM synthesis timed out / unavailable (rc=$rc, budget ${TIMEOUT_SECS}s) — matrix above is authoritative" >> "$OUT_FILE"
-      log "L2 degraded rc=$rc"
-    fi
+  LLM_OUT="$RUN_DIR/${AGENT}.llm.md"
+  echo "--- [$AGENT] L2 legacy agent (${TIMEOUT_SECS}s budget) ---"
+  "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file \
+    --reasoning none --run-budget "${RUN_BUDGET:-$(( TIMEOUT_SECS - 120 > 0 ? TIMEOUT_SECS - 120 : TIMEOUT_SECS ))}" > "$LLM_OUT" 2>>"$LOG" &
+  H_PID=$!
+  ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) >/dev/null 2>&1 & WATCHDOG=$!
+  set +e
+  wait "$H_PID"; rc=$?
+  kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+  set -e
+  if [ $rc -eq 0 ] && grep -q "^# Fleet Health" "$LLM_OUT" 2>/dev/null \
+     && grep -q "## Health matrix" "$LLM_OUT" && grep -q "## Night jobs" "$LLM_OUT"; then
+    cp "$LLM_OUT" "$OUT_FILE"; echo "L2 accepted → $OUT_FILE"; log "L2 accepted"
   else
-    echo "WARN prompt composition empty — keeping L1"
+    echo "WARN L2 rc=$rc or incomplete — keeping L1"
+    { echo ""; echo "> ⚠️ LLM note unavailable (rc=$rc) — matrix above is authoritative"; } >> "$OUT_FILE"
+    log "L2 degraded rc=$rc"
   fi
 else
-  echo "SKIP_LLM=1 — keeping L1 only"
+  {
+    echo "## health.json"
+    cat "$HEALTH_JSON"
+    echo
+    echo "## L1 matrix"
+    cat "$L1_FILE"
+    echo
+    echo "## kanban (first 15)"
+    head -15 "$KANBAN_FILE" 2>/dev/null || echo "(none)"
+    echo
+    echo "## loaded models"
+    ollama ps 2>/dev/null || echo "(ollama ps unavailable)"
+  } > "$FACTS_FILE"
+  python3 - "$TPL" "$PROMPT_FILE" "$TODAY" "$FACTS_FILE" <<'PY'
+import sys
+tpl, out, today, facts = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], open(sys.argv[4]).read()
+open(out, "w").write(tpl.replace("{DATE}", today).replace("{FACTS}", facts))
+PY
+  LLM_OUT="$RUN_DIR/${AGENT}.llm.md"
+  echo "--- [$AGENT] L2 one-shot note ---"
+  "$ONESHOT_BIN" --prompt-file "$PROMPT_FILE" --out "$LLM_OUT" \
+    --max-out-tokens "${ONESHOT_MAX_OUT:-600}" --timeout "$TIMEOUT_SECS" 2>>"$LOG" &
+  O_PID=$!
+  ( sleep "$TIMEOUT_SECS" && kill -TERM "$O_PID" 2>/dev/null; sleep 15; kill -9 "$O_PID" 2>/dev/null ) >/dev/null 2>&1 & O_WD=$!
+  set +e
+  wait "$O_PID"; L2_RC=$?
+  kill "$O_WD" 2>/dev/null; wait "$O_WD" 2>/dev/null
+  set +e
+  if [ "$L2_RC" -eq 0 ] \
+     && grep -q "^# Fleet Health" "$LLM_OUT" 2>/dev/null \
+     && grep -q "## Health matrix" "$LLM_OUT" && grep -q "## Night jobs" "$LLM_OUT"; then
+    cp "$LLM_OUT" "$OUT_FILE"
+    echo "L2 accepted → $OUT_FILE"
+    log "L2 accepted"
+  else
+    echo "WARN L2 one-shot unavailable or incomplete — keeping L1"
+    { echo ""; echo "> ⚠️ LLM note unavailable — matrix above is authoritative"; } >> "$OUT_FILE"
+    log "L2 degraded"
+  fi
 fi
 
 # ── Publish: Buzz + Telegram + Slack ─────────────────────────────────

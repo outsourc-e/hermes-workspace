@@ -10,6 +10,9 @@ export PATH="$HOME/.local/bin:$HOME/.hermes/hermes-agent/venv/bin:/opt/homebrew/
 HERMES_BIN="${HERMES_BIN:-$(command -v hermes 2>/dev/null || echo "$HOME/.local/bin/hermes")}"
 if [ ! -x "$HERMES_BIN" ] && [ -x "$HOME/.hermes/hermes-agent/venv/bin/hermes" ]; then HERMES_BIN="$HOME/.hermes/hermes-agent/venv/bin/hermes"; fi
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# Test seam: the batteries point these at hermetic doubles.
+COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
+ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
 # Model routing single source of truth — locked 2026-10-11 to ternary-bonsai-2-27b:q2_0 (:8555 via Ollama proxy)
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
 PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
@@ -168,13 +171,24 @@ if [ "${CATCHUP:-0}" = "1" ] && [ -z "$CARD" ]; then
   exit 0
 fi
 
-# --- build the list payload ---
-LIST=""
+# --- deterministic collection: fetch/diff in Python, model never sees raw web ---
+# 2026-11-14: the old path read the whole knowledge base and raw search results
+# into a multi-turn agent (246K chars / 13 calls / 290K tokens for ONE digest).
+# collect.py stores snapshots, emits only material new since the last run, and
+# the runner skips the model entirely when there is nothing new.
+FLEET_LEGACY="${FLEET_LEGACY:-0}"
+TODAY=$(date +%F)
+OUT_FILE="$RESEARCH/${TODAY}-${AGENT}.md"
+TIMEOUT_SECS="${TIMEOUT_SECS:-2100}"
+RUN_BUDGET="${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 ))}"
+[ "$RUN_BUDGET" -le 0 ] 2>/dev/null && RUN_BUDGET=$TIMEOUT_SECS
+
+NAMES_CFG=""
+URLS_CFG=""
 case "$AGENT" in
   customer-watcher)
+    NAMES_CFG="$RUN_DIR/$AGENT.names.txt"
     KEY=$(grep -E "^TWENTY_API_KEY=" "$WS_DIR/.env" | cut -d= -f2)
-    # Filter CRM by tag (idealCustomerProfile) / last-interaction (updatedAt).
-    # Caps to 20 companies to avoid prompt bloat (ternary-bonsai-2-27b:q2_0). Prioritizes ICP then recency.
     CW_LIMIT="${CUSTOMER_LIMIT:-20}"
     CW_DAYS="${CUSTOMER_DAYS:-60}"
     TMP_JSON=$(mktemp)
@@ -184,7 +198,7 @@ case "$AGENT" in
       rm -f "$TMP_JSON"
       echo "FAIL $AGENT could not fetch company list from Twenty"; kb_fail "crm company list unavailable" 3; exit 3
     fi
-    LIST=$(python3 - "$TMP_JSON" "$CW_LIMIT" "$CW_DAYS" <<'PY' 2>/dev/null
+    python3 - "$TMP_JSON" "$CW_LIMIT" "$CW_DAYS" > "$NAMES_CFG" <<'PY'
 import json, sys, datetime
 jpath=sys.argv[1]; limit=int(sys.argv[2]); days=int(sys.argv[3])
 data=json.load(open(jpath))
@@ -195,81 +209,98 @@ def parse_dt(s):
     try:
         if s.endswith("Z"): s=s.replace("Z","+00:00")
         return datetime.datetime.fromisoformat(s)
-    except: return None
+    except Exception: return None
 rows=[]
 for e in edges:
     n=e.get("node") or {}
     name=(n.get("name") or "").strip()
     if not name: continue
-    icp=bool(n.get("idealCustomerProfile"))
-    dt=parse_dt(n.get("updatedAt") or n.get("createdAt") or "")
-    rows.append((name, icp, dt))
-def score(r):
-    _, icp, dt = r
-    ts = dt.timestamp() if dt else 0
-    return (1 if icp else 0, ts)
-rows.sort(key=score, reverse=True)
+    rows.append((name, bool(n.get("idealCustomerProfile")), parse_dt(n.get("updatedAt") or "")))
+rows.sort(key=lambda r: (1 if r[1] else 0, r[2].timestamp() if r[2] else 0), reverse=True)
 filtered=[r for r in rows if r[1] or (r[2] and r[2] >= cutoff)]
-if len(filtered) < 10:
-    filtered = rows[:limit]
-else:
-    filtered = filtered[:limit]
-for name,_,_ in filtered:
-    print(name)
+filtered=(filtered or rows)[:limit]
+for name,_,_ in filtered: print(name)
 PY
-)
     rm -f "$TMP_JSON"
-    [ -n "$LIST" ] || { echo "FAIL $AGENT empty filtered list"; kb_fail "empty filtered list" 3; exit 3; }
+    [ -s "$NAMES_CFG" ] || { echo "FAIL $AGENT empty filtered company list"; kb_fail "empty filtered list" 3; exit 3; }
     ;;
-  competitor-scout) LIST=$(cat "$OPS_DIR/config/competitors.txt" | grep -v "^#" | grep -v "^$" || true) ;;
-  partner-radar)    LIST=$(cat "$OPS_DIR/config/partners.txt" | grep -v "^#" | grep -v "^$" || true) ;;
+  competitor-scout) NAMES_CFG="$OPS_DIR/config/competitors.txt";  URLS_CFG="$OPS_DIR/config/competitors-urls.txt" ;;
+  partner-radar)    NAMES_CFG="$OPS_DIR/config/partners.txt";     URLS_CFG="$OPS_DIR/config/partners-urls.txt" ;;
 esac
-[ -n "$LIST" ] || { echo "FAIL $AGENT empty target list (populate ops/config or CRM)"; kb_fail "empty target list" 3; exit 3; }
-echo "--- target list for $AGENT ---"; echo "$LIST" | sed 's/^/  /'; echo "---"
 
-# --- compose prompt ---
-TODAY=$(date +%F)
-PROMPT=$(python3 - "$PROMPT_TPL" "$LIST" <<'PY'
+DOSSIER="$RUN_DIR/$AGENT.delta.md"
+if [ "$FLEET_LEGACY" != "1" ]; then
+  COLLECT_ARGS=(dossier --agent "$AGENT" --out "$DOSSIER" --days "${COLLECT_DAYS:-7}" --per-target "${COLLECT_PER_TARGET:-4}")
+  [ -n "${NAMES_CFG:-}" ] && [ -s "$NAMES_CFG" ] && COLLECT_ARGS+=(--names "$NAMES_CFG")
+  [ -n "$URLS_CFG" ] && [ -f "$URLS_CFG" ] && COLLECT_ARGS+=(--urls "$URLS_CFG")
+  COLLECT_RC=0
+  "$COLLECT_BIN" "${COLLECT_ARGS[@]}" 2>>"$LOG" || COLLECT_RC=$?
+  if [ "$COLLECT_RC" = "3" ]; then
+    echo "FAIL $AGENT no usable targets configured (collector rc=3 — check ops/config)"
+    kb_gate_skip "$AGENT: no usable targets configured" 3
+    exit 3
+  fi
+  if [ "$COLLECT_RC" != "0" ]; then
+    # 2026-11-14: a total fetch/parse outage used to be announced as "no new
+    # material, 0 model calls" — that hid a missing parser dependency for a
+    # whole run. Collection failure is a FAILURE; it still costs 0 tokens.
+    printf '## %s Digest — %s\n\nCollection failed (collector rc=%s; see ops/run/%s.log). No model call was made.\n' \
+      "$AGENT" "$TODAY" "$COLLECT_RC" "$AGENT" > "$OUT_FILE"
+    echo "FAIL $AGENT collector rc=$COLLECT_RC (see $LOG) — 0 model calls"
+    kb_fail "collector rc=$COLLECT_RC (fetch/parse outage)" 10
+    exit 10
+  fi
+  DELTA_LINE=$(grep -m1 '^DELTA ' "$DOSSIER" 2>/dev/null || true)
+  NEW=$(printf '%s' "$DELTA_LINE" | sed -n 's/.* new=\([0-9][0-9]*\).*/\1/p')
+  CHANGED=$(printf '%s' "$DELTA_LINE" | sed -n 's/.* changed=\([0-9][0-9]*\).*/\1/p')
+  echo "collector: ${DELTA_LINE:-no DELTA line}"
+  if [ "${NEW:-0}" = "0" ] && [ "${CHANGED:-0}" = "0" ]; then
+    printf '## %s Digest — %s\n\nNo new material this cycle (news: 0 new, pages: 0 changed).\n' "$AGENT" "$TODAY" > "$OUT_FILE"
+    echo "PASS $AGENT → no new material, 0 model calls"
+    kb_done
+    exit 0
+  fi
+fi
+
+# --- compose prompt: template + delta (or legacy target list) ---
+PROMPT_SRC="$DOSSIER"
+[ "$FLEET_LEGACY" = "1" ] && PROMPT_SRC="$NAMES_CFG"
+PROMPT=$(python3 - "$PROMPT_TPL" "$PROMPT_SRC" "$TODAY" <<'PY'
 import sys
 tpl=open(sys.argv[1]).read()
-print(tpl.replace("{LIST}", sys.argv[2]))
+payload=open(sys.argv[2]).read()
+print(tpl.replace("{LIST}", payload).replace("{DELTA}", payload).replace("{DATE}", sys.argv[3]))
 PY
 )
 PROMPT_FILE="$RUN_DIR/$AGENT.prompt"; printf '%s' "$PROMPT" > "$PROMPT_FILE"
 
-# --- run headless via agent's own profile ---
-# Primary: ternary-bonsai-2-27b:q2_0 (Ollama @11434, proxied to :8555) — fallback same via profile fallback_model
-# All agents use the unified primary model fleet (ternary-bonsai-2-27b:q2_0, web+file toolsets).
-# browser toolset requires browser.backend=true which conflicts with hermes-browser daemon; fleet uses web+file (fetch/search) instead.
-# Resource-aware: timeout 2100s (35 min) to accommodate prompt-eval + decode.
-# 2026-11-12: 45 min was the old value; every observed successful digest ran
-# under 25 min, and the extra headroom only widened the collision window.
-OUT_FILE="$RESEARCH/${TODAY}-${AGENT}.md"
-TIMEOUT_SECS="${TIMEOUT_SECS:-2100}"
-# The worker must stop itself BEFORE the watchdog fires. `hermes chat
-# --run-budget` caps implicit provider timeouts and gives the agent a wrap-up
-# notice at 80% — that is the only mechanism that reliably ends the
-# gateway-supervised `agent.managed_worker`, which survives `kill $H_PID`.
-RUN_BUDGET="${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 ))}"
-# The gateway rejects a non-positive run_budget (tests use TIMEOUT_SECS=3-20).
-[ "$RUN_BUDGET" -le 0 ] 2>/dev/null && RUN_BUDGET=$TIMEOUT_SECS
+# --- run: one-shot writer (default) or legacy multi-turn agent (FLEET_LEGACY=1) ---
+# 2026-11-14: default is a SINGLE call over the collected delta: no tools, no
+# session history, no compaction. The legacy path stays for one rollback release.
+MAX_OUT="${ONESHOT_MAX_OUT:-900}"
 REAP="$OPS_DIR/bin/worker-reaper.sh"
 _run_once() {
   [ -x "$REAP" ] && "$REAP" "$AGENT" 0 >/dev/null 2>&1 || true
-  "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file \
-    --reasoning none --run-budget "$RUN_BUDGET" > "$OUT_FILE" 2>>"$LOG" &
-  H_PID=$!
-  ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) & WATCHDOG=$!
-  set +e
-  wait "$H_PID"; rc=$?
-  kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
-  # The CLI is dead either way; make sure its managed worker is too.
-  if [ "$rc" -ne 0 ] && [ -x "$REAP" ]; then
-    "$REAP" "$AGENT" 0 | tail -3
+  if [ "$FLEET_LEGACY" = "1" ]; then
+    "$HERMES_BIN" --profile "$AGENT" chat --query-file "$PROMPT_FILE" -Q -t web,file \
+      --reasoning none --run-budget "$RUN_BUDGET" > "$OUT_FILE" 2>>"$LOG" &
+    H_PID=$!
+    ( sleep "$TIMEOUT_SECS" && kill -TERM "$H_PID" 2>/dev/null; sleep 30; kill -9 "$H_PID" 2>/dev/null ) & WATCHDOG=$!
+    set +e
+    wait "$H_PID"; rc=$?
+    kill "$WATCHDOG" 2>/dev/null; wait "$WATCHDOG" 2>/dev/null
+    if [ "$rc" -ne 0 ] && [ -x "$REAP" ]; then "$REAP" "$AGENT" 0 | tail -3; fi
+    set +e
+    return $rc
   fi
-  # NOTE: stay non-errexit here — the retry loop below maps rc explicitly
-  # (timeout→9, missing binary→10, crash→retry→10). A trailing `set -e` would
-  # exit the shell with the raw hermes rc and skip the mapping entirely.
+  # Hard stop: oneshot's --timeout bounds the socket, not a wedged process.
+  "$ONESHOT_BIN" --prompt-file "$PROMPT_FILE" --out "$OUT_FILE" \
+    --max-out-tokens "$MAX_OUT" --timeout "$TIMEOUT_SECS" 2>>"$LOG" &
+  O_PID=$!
+  ( sleep "$TIMEOUT_SECS" && kill -TERM "$O_PID" 2>/dev/null; sleep 15; kill -9 "$O_PID" 2>/dev/null ) >/dev/null 2>&1 & O_WD=$!
+  set +e
+  wait "$O_PID"; rc=$?
+  kill "$O_WD" 2>/dev/null; wait "$O_WD" 2>/dev/null
   set +e
   return $rc
 }
@@ -277,32 +308,34 @@ rc=0
 for attempt in 1 2; do
   _run_once; rc=$?
   [ $rc -eq 0 ] && break
+  if [ $rc -eq 10 ] || [ $rc -eq 11 ]; then
+    echo "WARN $AGENT writer rc=$rc (attempt $attempt) — retrying once after 5s"
+    sleep $((attempt*5)); continue
+  fi
   if [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ]; then
-    echo "WARN $AGENT timed out attempt $attempt/$((TIMEOUT_SECS/60))min — retrying after gateway probe"
+    echo "WARN $AGENT timed out attempt $attempt/${TIMEOUT_SECS}s — retrying after gateway probe"
     curl -sf -m 5 http://127.0.0.1:8642/health >/dev/null 2>&1 || echo "WARN gateway not healthy before retry"
-    sleep $((attempt*10))
-    continue
+    sleep $((attempt*10)); continue
   fi
   if [ $rc -eq 127 ]; then
     echo "FAIL $AGENT hermes binary not found at $HERMES_BIN (attempt $attempt) — check PATH/install"
     kb_fail "hermes binary not found rc=127" 10; exit 10
   fi
-  # rc=1 (gateway connection error) → wait for gateway to recover, then retry once
   if [ $rc -ne 0 ] && [ $attempt -eq 1 ]; then
-    echo "WARN $AGENT hermes exited rc=$rc — retrying after 20s (gateway backoff)"
-    sleep 20
-    continue
+    echo "WARN $AGENT exited rc=$rc — retrying after 20s"
+    sleep 20; continue
   fi
   break
 done
+if [ $rc -eq 12 ]; then
+  echo "FAIL $AGENT output hit the ${MAX_OUT}-token cap — the delta is too large for one call"
+  kb_fail "oneshot output truncated (${MAX_OUT} tokens)" 11; exit 11
+fi
 [ $rc -eq 124 ] || [ $rc -eq 137 ] || [ $rc -eq 143 ] && { echo "FAIL $AGENT timed out after ${TIMEOUT_SECS}s (attempts exhausted)"; kb_fail "timeout after ${TIMEOUT_SECS}s (slow-model)" 9; exit 9; }
 if [ $rc -ne 0 ]; then
-  # 2026-11-14: name the cause (host sleep / gateway restart), not just the code.
-  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "hermes exited rc=$rc")
+  REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "writer exited rc=$rc")
   echo "FAIL $AGENT $REASON (see $LOG)"; kb_fail "$REASON" 10; exit 10
 fi
-# The CLI can exit 0 with an interruption stub as its answer (the turn was
-# aborted, the gateway still replied). That must not land as a digest.
 if [ -s "$OUT_FILE" ] && grep -qaiE "Operation interrupted|Gateway disconnected" "$OUT_FILE"; then
   REASON=$("$OPS_DIR/bin/failure-reason.sh" "$rc" "$LOG" "$OUT_FILE" 2>/dev/null || echo "interrupted before completion")
   echo "FAIL $AGENT delivered an interruption stub: $REASON"; kb_fail "$REASON" 10; exit 10

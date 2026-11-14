@@ -17,6 +17,8 @@ t_pass() { PASS=$((PASS+1)); echo "PASS $CURRENT"; }
 t_fail() { FAIL=$((FAIL+1)); echo "FAIL $CURRENT — $*"; }
 
 FIX="$(mktemp -d /tmp/fleet-health-test.XXXXXX)"
+# 2026-11-14: L2 is one bounded call over a FACTS dossier. Hermetic double only.
+export ONESHOT_BIN="$WS_DIR/ops/tests/fixtures/mock-oneshot.py"
 trap 'rm -rf "$FIX"' EXIT
 chmod +x "$MOCK"
 
@@ -74,7 +76,7 @@ else t_fail "rc=$rc tailnet field unexpected"; fi
 t_start "FH06 L2 garbage output degrades to L1"
 out=$(MOCK_BAD=1 run_fh fh06 2>&1); rc=$?
 L1=$(ls "$FIX/research-fh06/"*-fleet-health.md 2>/dev/null | head -1)
-if [ $rc -eq 0 ] && [ -n "$L1" ] && grep -q "LLM synthesis timed out / unavailable" "$L1"; then
+if [ $rc -eq 0 ] && [ -n "$L1" ] && grep -q "LLM note unavailable" "$L1"; then
   t_pass
 else t_fail "rc=$rc degraded-note-missing"; fi
 

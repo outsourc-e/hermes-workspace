@@ -13,6 +13,11 @@ REAL_CFG="$WS_DIR/ops/config/product-intel-targets.txt"
 TPL="$WS_DIR/ops/agents/product-intel.md"
 KB_REAL="$WS_DIR/docs/ops/intel/knowledge-base"
 FIXDIR="$(mktemp -d /tmp/product-intel-test.XXXXXX)"
+# 2026-11-14: the runner is one-shot (collect -> delta -> oneshot). Point both
+# at hermetic doubles: the battery must never fetch live pages or call a model.
+export COLLECT_BIN="$WS_DIR/ops/tests/fixtures/mock-collect.py"
+export ONESHOT_BIN="$WS_DIR/ops/tests/fixtures/mock-oneshot.py"
+chmod +x "$COLLECT_BIN" "$ONESHOT_BIN"
 TODAY=$(date +%F)
 VERBOSE="${1:-}"
 
@@ -80,8 +85,8 @@ out=$(FORCE=1 DRYRUN=1 DEEP=1 TARGETS_CFG="$REAL_CFG" STATE_DIR="$(fresh_state t
 PROMPT="$(fresh_state tp05)/product-intel.prompt"
 leftovers=$(grep -cE '\{(MODE|DATE|KB_DIR|TARGETS_LIST)\}' "$PROMPT")
 if [ "$leftovers" = "0" ] && grep -q '^MODE: DEEP' "$PROMPT" \
-   && grep -q 'Protecto|https://www.protecto.ai/|competitor' "$PROMPT" \
-   && grep -q 'TrueFoundry|https://www.truefoundry.com/|partner-candidate' "$PROMPT"; then
+   && grep -q 'Protecto' "$PROMPT" \
+   && grep -q 'TrueFoundry' "$PROMPT"; then
   t_pass
 else
   t_fail "leftovers=$leftovers or list injection failed"
