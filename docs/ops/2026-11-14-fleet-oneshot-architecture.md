@@ -129,7 +129,7 @@ Exit codes (the runners map these, so they are API):
 | Mode | What it does | First run |
 |---|---|---|
 | `news` | one Google News RSS query per target, dedupe by link, drop headlines that do not contain **all significant tokens** of the name | seeds store, `new=0` |
-| `pages` | fetch each URL, extract readable text (stdlib `html.parser`, prefers `<main>`/`<article>`), diff paragraphs against the stored snapshot, emit **added and removed** paragraphs | seeds baseline, `changed=0` |
+| `pages` | fetch each URL, extract readable text (stdlib `html.parser`, prefers `<main>`/`<article>`), diff paragraphs against the stored snapshot, emit **added and removed** paragraphs; a redesign (≥8 paragraphs, >60 % churn) collapses to `page redesigned` plus three examples | seeds baseline, `changed=0` |
 | `dossier` | news + pages in one file with one `DELTA` line | as above |
 | `status` | what the store knows | — |
 

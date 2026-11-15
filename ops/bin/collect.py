@@ -350,8 +350,23 @@ def pages_lines(agent: str, targets: list[tuple[str, str]], per_chars: int,
             if removed:
                 parts.append("\n".join(f"  - {p[:400]}" for p in removed[:15]))
             block = "\n".join(parts)[:per_chars]
-            lines.append(f"### {name} — {url}")
-            lines.append(block or "  - (html changed, but no paragraph over 30 chars differed)")
+            # A redesign replaces nearly every paragraph. Reporting all of it
+            # is expensive (prompt + output cap) and carries little signal, so
+            # say "redesigned" and keep a few examples. Threshold: a page with
+            # at least 8 paragraphs losing/adding more than 60 % of them.
+            churn = len(added) + len(removed)
+            if len(old) >= 8 and churn > max(10, int(len(old) * 1.2)):
+                sample = "\n".join(f"  + {p[:200]}" for p in added[:3])
+                lines.append(f"### {name} — {url}")
+                lines.append(
+                    f"  - page redesigned: {len(added)} added / {len(removed)} removed "
+                    f"paragraphs (was {len(old)}) — diff suppressed, treat as a new baseline"
+                )
+                if sample:
+                    lines.append(sample)
+            else:
+                lines.append(f"### {name} — {url}")
+                lines.append(block or "  - (html changed, but no paragraph over 30 chars differed)")
         c.execute(
             "INSERT INTO pages_pending(agent,target,url,hash,text,fetched_at) VALUES(?,?,?,?,?,?) "
             "ON CONFLICT(agent,target) DO UPDATE SET url=excluded.url, hash=excluded.hash, "

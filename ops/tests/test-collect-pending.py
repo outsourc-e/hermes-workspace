@@ -107,5 +107,23 @@ out2 = Path(tmp) / "delta2.md"
 collect.render("t", None, collect.pages_lines("t", [("Acme", "https://acme.test")], 1200, c), out2)
 check("P11 no news means no stale refs sidecar", not Path(str(out2) + ".refs.json").exists())
 
+# ── redesign churn guard ────────────────────────────────────────────────────
+def page_many(v, n=20):
+    body = "".join(f"<p>Section {i} of release {v} with enough text to count.</p>"
+                   for i in range(n))
+    return Resp(f"<html><body><main>{body}</main></body></html>")
+
+
+collect.requests.get = lambda *a, **k: page_many(1)
+lines, counts = collect.pages_lines("t2", [("Big", "https://big.test")], 1200, c)
+c.commit()
+collect.requests.get = lambda *a, **k: page_many(2)
+lines, counts = collect.pages_lines("t2", [("Big", "https://big.test")], 1200, c)
+c.commit()
+check("P12 a redesign is summarised, not dumped",
+      counts["changed"] == 1 and any("page redesigned" in l for l in lines)
+      and not any(l.startswith("  + Section") and "release 2" in l and l.count("Section") > 4 for l in lines),
+      lines[:3])
+
 print(f"\n== collect-pending: {PASS} passed, {FAIL} failed ==")
 sys.exit(1 if FAIL else 0)
