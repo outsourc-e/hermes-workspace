@@ -184,6 +184,18 @@ if [ $rc -eq 0 ] && echo "$out" | grep -q "collector:"; then
 elif [ $rc -eq 0 ]; then t_pass
 else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
 
+# ── SR16 numbered news citations expand into a Sources block ──
+t_start "SR16 [n] citations append a Sources block (no 400-char URLs in body)"
+rm -f "$FIX/ws/docs/ops/research/"*-competitor-scout.md
+out=$(MOCK_REFS=1 MOCK_CITE=1 run_sr sr16 competitor-scout 2>&1); rc=$?
+F=$(ls "$FIX/ws/docs/ops/research/"*-competitor-scout.md 2>/dev/null | head -1)
+if [ $rc -eq 0 ] && [ -n "$F" ] \
+   && grep -q "^\[1\] Acme Corp announced something notable — https://news.test/1" "$F" \
+   && grep -q "^\[2\] " "$F" \
+   && ! grep -q "rss/articles/CBMi" "$F"; then
+  t_pass
+else t_fail "rc=$rc file=${F:-none} sources=$(grep -c '^\[' "$F" 2>/dev/null)"; fi
+
 echo
 echo "== scout/radar battery: $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]

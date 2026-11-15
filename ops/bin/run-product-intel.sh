@@ -370,6 +370,8 @@ validate() {
   return 0
 }
 validate || { log "validation failed"; kb_fail "output validation failed"; exit 11; }
+# Pages stay pending until the report is valid (see collect.py pages_pending).
+"$COLLECT_BIN" commit --agent "$AGENT" >>"$LOG" 2>&1 || true
 
 # --- 9. publish (deep: Obsidian + Buzz; light: Buzz short digest) ---
 CAND_TODAY="$KB_DIR/candidates/$TODAY-candidates.md"

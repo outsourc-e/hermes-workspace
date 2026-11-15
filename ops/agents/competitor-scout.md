@@ -16,7 +16,7 @@ You do not fetch anything; the delta is your only evidence.
 ## Competitor Digest — {DATE}
 
 ### Changes
-- <target>: <what changed, one line> — <url from the delta>
+- <target>: <what changed, one line> — <url, or [n] for a numbered news item>
 
 ### Why it matters
 - <one line per item, max 3>
@@ -26,8 +26,9 @@ You do not fetch anything; the delta is your only evidence.
 ```
 
 Rules:
-- Every bullet cites a URL that appears in the delta. If the delta has no URL
-  for a claim, drop the claim.
+- Every bullet carries evidence from the delta: a site-change URL, or `[n]`
+  for a numbered news item. Never copy a news URL — they are long redirects
+  and the runner appends them. If the delta has neither, drop the claim.
 - No preamble, no "here is", no apology, no markdown fences around the answer.
 - If the delta has no items, output the title and one line: `No verified changes.`
 - Maximum 350 words.

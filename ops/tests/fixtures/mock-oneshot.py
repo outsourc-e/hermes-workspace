@@ -163,6 +163,20 @@ Issue body:
 Mock issue body.
 - [ ] acceptance
 """
+elif os.environ.get("MOCK_CITE") == "1":
+    # Grouped citation, the shape the real model produced on 2026-11-15.
+    body = f"""## Competitor Digest — {today}
+
+### Changes
+- Acme Corp: announced something notable [1]
+- Acme Corp: grouped citation [1, 2]
+
+### Why it matters
+- test fixture evidence [2]
+
+### Watch next
+- test fixture follow-up
+"""
 else:
     body = f"""## Competitor Digest — {today}
 

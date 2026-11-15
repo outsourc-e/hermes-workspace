@@ -1,0 +1,15 @@
+# customers-fallback.txt — last-known customer names for customer-watcher.
+#
+# Used ONLY when the Twenty CRM (:3000) is unreachable AND no fresher cache
+# exists at ops/state/customer-names.txt. The runner writes that cache on every
+# successful Twenty fetch, so this file is the cold-start last resort.
+#
+# Keep it short and business-real: these names come from the 2026-11-01..05
+# customer digests (Addiko, Zalando, Helsana, ADAC) and exist so a CRM outage
+# degrades the job to "stale list" instead of "no digest at all".
+#
+# One company name per line. Comments and blank lines are ignored.
+Addiko Bank
+Zalando SE
+Helsana Insurance Company Ltd
+ADAC Luftrettung

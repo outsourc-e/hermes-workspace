@@ -18,6 +18,8 @@ failure, §7 to fix it, §9 to roll back.
 | Night job exits 4, `gate closed` | `ops/bin/cron-health.sh` then `ops/bin/cron-gate.sh` | a cron job logged a non-zero "skip" or its artifact went stale | §6.8 |
 | Night job "PASS … 0 model calls" but nothing collected for days | `ops/bin/collect.py status` | whole-collector outage *or* genuinely quiet | §6.2 |
 | `FAIL oneshot hit the N-token output cap` | `wc -c ops/run/<agent>.delta.md` | delta too large or model rambling | §6.4 |
+| Failed night, then the next run finds `new=0` | `sqlite3 ops/state/snapshots.db "select * from pages_pending;"` | delta pending after a failed digest (expected) | §6.9 |
+| Digest cites `[n]` but has no `### Sources` | `ls ops/run/<agent>.delta.md.refs.json` | sidecar missing or numbers mismatched | §6.4 |
 | `FAIL oneshot fleet slot busy` (rc 13) | `cat ops/state/fleet-slot.lock/owner` | another 65K job is running | §6.5 |
 | Job hangs > budget then rc 9 | `ps -ef \| grep oneshot` | wedged model call | watchdog fires; §6.6 |
 | `WARN report missing explicit mention of target` | — | soft: only some targets changed | ignore |
@@ -145,6 +147,26 @@ is `0` with `failed=N`; an all-targets failure is a failure, never "no change".
 
 Caps: `COLLECT_MAX_TARGETS` (25), `--days`, `--per-target`, `--per-target-chars`.
 
+**A delta is a promise.** News rows land in `seen` with `committed=0`, page
+snapshots land in `pages_pending`; the runner calls
+`collect.py commit --agent <name>` only *after* the digest validates. A failed,
+timed-out or killed writer therefore re-offers the same delta next run instead
+of reporting "unchanged" for intelligence nobody saw. Baselines are the
+exception: they carry no information, so they commit immediately (otherwise a
+download that never produced a digest would re-baseline forever).
+
+**News is numbered, not linked.** Each news line is `- [n] date | source |
+title`, and the collector writes `<delta>.refs.json` with
+`{n: {url, title, source}}`. The model cites `[n]`; the runner appends a
+`### Sources` block. Google News URLs are ~400-char redirect blobs — eight of
+them overran a 900-token output cap twice on 2026-11-15, and inlining them in
+the digest turned 12 readable lines into unreadable soup.
+
+```bash
+ops/bin/collect.py commit --agent customer-watcher   # COMMIT agent=… news=N pages=N
+ops/bin/collect.py status                            # what is committed
+```
+
 ### 2.3 Runners
 
 | Runner | Collect | Prompt | Cap out |
@@ -250,10 +272,11 @@ c.commit()"
 |---|---|---|
 | `ops/bin/test-ops-schedules.sh` | launchd timetable, plists in sync | 12/12 |
 | `ops/tests/test-cron-gate.sh` | gate, scopes, catch-up, card claims | 22/22 |
-| `ops/bin/test-scout-radar.sh` | night agents incl. no-change, outage, legacy | 14/14 (SR11 skipped: Twenty down) |
+| `ops/bin/test-scout-radar.sh` | night agents incl. no-change, outage, legacy, `[n]` sources | 15/15 (SR11 skipped: Twenty down) |
 | `ops/bin/test-product-intel.sh` | DEEP/LIGHT, cadence, candidates, guards | 17/17 |
 | `ops/bin/test-chief-of-staff.sh` | facts dossier, proposals, harvest | 12/12 |
 | `ops/bin/test-fleet-health.sh` | L1 matrix, L2 accept/degrade | 7/7 |
+| `ops/tests/test-collect-pending.py` | pending→commit for news and pages, refs sidecar | 11/11 |
 
 The batteries are hermetic. New in this change:
 
@@ -262,6 +285,10 @@ The batteries are hermetic. New in this change:
 - `ops/tests/fixtures/mock-oneshot.py` — mode-aware double (DEEP/LIGHT/brief/
   health/digest) honoring `MOCK_BAD`, `MOCK_FAIL`, `MOCK_SLOW`, `MOCK_ONESHOT_RC`.
 - Runner seam: `COLLECT_BIN` / `ONESHOT_BIN` env override (test-only).
+- `ops/tests/test-collect-pending.py` — pure-logic checks against a temp SQLite
+  store with `requests` stubbed: a change stays pending until `commit`, news
+  re-offers, baselines commit immediately, and the refs sidecar is written (and
+  removed) correctly. Runs in `ops/tests/run-all.sh`.
 
 **Tests must never hit the network or a model.** If a battery starts taking
 minutes, something is calling the real thing.
@@ -331,18 +358,33 @@ the topic digest lets the model do the topical cut instead.
 
 **Lesson.** The filter is a *name* filter. Do not reuse it for themes.
 
-### 6.4 The output cap is real
+### 6.4 The output cap is real, and the payload is the reason
 
-**Symptom.** `FAIL oneshot hit the 400-token output cap (done_reason=length)`.
+**Symptom.** `FAIL oneshot hit the 900-token output cap (done_reason=length)`,
+often after the model wrote a perfectly sensible digest — it just could not
+finish because it was copying URLs.
 
-**Cause.** Four bullets × a 400-char Google News URL ≈ 800 tokens. The model is
-not rambling; the payload is.
+**Cause.** A Google News RSS link is a ~400-char redirect blob. Eight of them
+plus prose is ~1,000 tokens. The model is not rambling; the payload is. The
+first fix (number the items, let the model cite `[n]`) removed the cost but the
+first implementation inlined the URLs back into the body, which produced a
+12-line digest with 14 URLs in it — technically complete, practically
+unreadable.
 
-**Fix applied.** `topic_digest.sh` sends numbered headlines and appends the URLs
-itself; the model writes ~120 tokens. For the other jobs the cap (700–2,200) is
-sized to the artifact, and rc 12 is a **failure**, never a partial digest.
+**Fix applied.** Body keeps `[n]` (grouped citations like `[2, 3, 4]` are
+supported); the runner appends one compact `### Sources` block from
+`<delta>.refs.json` with title + URL. `topic_digest.sh` does the same in its own
+shell. Customer-watcher went from `out=900` (capped, failed twice) to
+`out=185` with six sources and eight news items.
 
-**Diagnose:** `wc -c ops/run/<agent>.delta.md` and compare with the cap.
+**Diagnose:**
+```bash
+wc -c ops/run/<agent>.delta.md          # payload size
+grep -c '^\[' docs/ops/research/<date>-<agent>.md   # sources appended
+grep -E "out=[0-9]+" ops/run/<agent>.log | tail -3   # did we hit the cap?
+```
+A digest that cites `[n]` but has no `### Sources` means the sidecar was missing
+or the numbers did not match — check `ls ops/run/<agent>.delta.md.refs.json`.
 
 ### 6.5 Two 65K contexts
 
@@ -421,6 +463,31 @@ ops/bin/cron-health.sh            # per-job artifact + execution verdicts
 ops/bin/cron-gate.sh              # what the gate decided, and why
 hermes cron runs --limit 10       # non-zero exits are failures here
 ```
+
+### 6.9 A failed digest quietly consumed the delta
+
+**Symptom.** The model call failed (rc 12 cap, timeout, bad output), the runner
+exited non-zero, and the *next* run reported `DELTA new=0 changed=0` — the news
+and page changes were never delivered to anyone.
+
+**Cause.** The first implementation wrote the dedupe row / page snapshot during
+collection, before the model ran. Dedupe and delivery were the same event.
+
+**Fix applied.** Pending/commit (§2.2). News rows are `committed=0` and page
+snapshots sit in `pages_pending`; only `collect.py commit` after a validated
+digest promotes them. Re-running a failed night produces the same delta.
+
+**Diagnose:**
+```bash
+ops/bin/collect.py status                       # last COMMIT time per agent
+sqlite3 ops/state/snapshots.db \
+  "select agent,target,count(*) from seen where committed=0 group by 1,2;"
+sqlite3 ops/state/snapshots.db "select agent,target from pages_pending;"
+```
+A non-empty result means a run delivered nothing and the delta is waiting. Do not
+"fix" it by deleting rows — just let the next run consume them.
+
+**Note.** Baselines commit immediately; only real changes wait for a digest.
 
 ---
 

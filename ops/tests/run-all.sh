@@ -19,11 +19,19 @@ SUITES=(
   "bin/test-fleet-primary.sh"
   "tests/test-night-services.sh"
   "tests/test-cron-gate.sh"
+  "tests/test-collect-pending.py"
 )
 pass=0; fail=0; failed_suites=()
 for s in "${SUITES[@]}"; do
   echo "=== $s ==="
-  if bash "$OPS_DIR/$s" $VERBOSE >/tmp/ops-suite-out.txt 2>&1; then
+  # Python suites exist where the logic is worth unit-testing without a shell
+  # harness (collect.py pending/commit). Everything else is bash.
+  if [[ "$s" == *.py ]]; then
+    CMD=(python3 "$OPS_DIR/$s")
+  else
+    CMD=(bash "$OPS_DIR/$s" $VERBOSE)
+  fi
+  if "${CMD[@]}" >/tmp/ops-suite-out.txt 2>&1; then
     echo "SUITE PASS $s"
     pass=$((pass+1))
   else

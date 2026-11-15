@@ -22,6 +22,12 @@ def get(flag, default=None):
     return args[args.index(flag) + 1] if flag in args else default
 
 
+# The runner promotes pending items only after a validated digest. There is
+# nothing pending in the double, so acknowledge and move on.
+if args and args[0] == "commit":
+    print(f"COMMIT agent={get('--agent', '?')} news=0 pages=0")
+    sys.exit(0)
+
 mode = os.environ.get("MOCK_COLLECT", "new")
 rc = os.environ.get("MOCK_COLLECT_RC")
 out = get("--out")
@@ -61,6 +67,19 @@ body = ["# Delta — mock — test", "", header, ""]
 if mode != "none" and names:
     header = ("DELTA targets=%d %s=%d baseline=0 unchanged=0 failed=0"
               % (len(names), counter, len(names)))
+    if os.environ.get("MOCK_REFS") == "1":
+        import json
+        body = ["# Delta — mock — test", "", header, ""]
+        refs = {}
+        for i, name in enumerate(names, 1):
+            body += [f"### {name}", f"- [{i}] 2026-11-14 | Example Wire | {name} announced something notable", ""]
+            refs[str(i)] = {"url": f"https://news.test/{i}",
+                            "title": f"{name} announced something notable",
+                            "source": "Example Wire"}
+        open(out, "w").write("\n".join(body).rstrip() + "\n")
+        open(out + ".refs.json", "w").write(json.dumps(refs))
+        print(header)
+        sys.exit(0)
     body = ["# Delta — mock — test", "", header, ""]
     for i, name in enumerate(names, 1):
         body += [

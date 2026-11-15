@@ -31,6 +31,7 @@ import argparse
 import datetime as dt
 import difflib
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -59,10 +60,25 @@ def db() -> sqlite3.Connection:
         """CREATE TABLE IF NOT EXISTS seen(
              agent TEXT NOT NULL, target TEXT NOT NULL, key TEXT NOT NULL,
              title TEXT, url TEXT, seen_at INTEGER NOT NULL,
+             committed INTEGER NOT NULL DEFAULT 1,
              PRIMARY KEY(agent, target, key))"""
     )
+    # Migration for stores created before pending/commit existed: everything
+    # already in `seen` was delivered, so the default keeps history quiet.
+    cols = {r[1] for r in c.execute("PRAGMA table_info(seen)")}
+    if "committed" not in cols:
+        c.execute("ALTER TABLE seen ADD COLUMN committed INTEGER NOT NULL DEFAULT 1")
     c.execute(
         """CREATE TABLE IF NOT EXISTS pages(
+             agent TEXT NOT NULL, target TEXT NOT NULL, url TEXT,
+             hash TEXT, text TEXT, fetched_at INTEGER NOT NULL,
+             PRIMARY KEY(agent, target))"""
+    )
+    # A fetch is a *proposal*: the runner commits it only after a digest was
+    # produced. Before this, a failed writer still advanced the snapshot and
+    # the next run reported "unchanged" — the change was lost silently.
+    c.execute(
+        """CREATE TABLE IF NOT EXISTS pages_pending(
              agent TEXT NOT NULL, target TEXT NOT NULL, url TEXT,
              hash TEXT, text TEXT, fetched_at INTEGER NOT NULL,
              PRIMARY KEY(agent, target))"""
@@ -145,22 +161,37 @@ def news_lines(agent: str, names: list[tuple[str, str]], days: int, per: int,
             if relevance and not relevant(name, it["title"]):
                 continue
             key = digest(it["url"])
-            if c.execute("SELECT 1 FROM seen WHERE agent=? AND target=? AND key=?",
-                         (agent, name, key)).fetchone():
-                continue
-            c.execute(
-                "INSERT OR IGNORE INTO seen(agent,target,key,title,url,seen_at) VALUES(?,?,?,?,?,?)",
-                (agent, name, key, it["title"][:200], it["url"], int(time.time())),
-            )
+            row = c.execute(
+                "SELECT committed FROM seen WHERE agent=? AND target=? AND key=?",
+                (agent, name, key),
+            ).fetchone()
+            if row and row[0]:
+                continue          # already delivered in a completed digest
+            if row is None:
+                c.execute(
+                    "INSERT OR IGNORE INTO seen(agent,target,key,title,url,seen_at,committed) "
+                    "VALUES(?,?,?,?,?,?,0)",
+                    (agent, name, key, it["title"][:200], it["url"], int(time.time())),
+                )
+            # Pending rows (row and not row[0]) are re-offered: the previous
+            # run collected them but never produced a digest.
             fresh.append(it)
             if len(fresh) >= per:
                 break
         counts["new"] += len(fresh)
         if fresh:
             lines.append(f"### {name}")
+            refs = counts.setdefault("refs", {})
             for it in fresh:
                 title = re.sub(r"\s+-\s+[^-]+$", "", it["title"])[:160]
-                lines.append(f"- {it['date']} | {it['source'][:40]} | {title} | {it['url']}")
+                idx = len(refs) + 1
+                refs[idx] = {"url": it["url"], "title": it["title"],
+                             "source": it["source"]}
+                # No URL in the line. Google News links are ~400-char redirect
+                # blobs; eight of them overran a 900-token output cap and made
+                # customer-watcher fail twice (2026-11-15). The model cites [n]
+                # and the runner expands it from <out>.refs.json after the call.
+                lines.append(f"- [{idx}] {it['date']} | {it['source'][:40]} | {title}")
         time.sleep(0.3)
     return lines, counts
 
@@ -286,8 +317,19 @@ def pages_lines(agent: str, targets: list[tuple[str, str]], per_chars: int,
             counts["unchanged"] += 1
             continue
         if row is None:
+            # A baseline carries no intelligence: it is the "comparison starts
+            # next run" marker. Commit it now, or a run that never produced a
+            # digest would re-baseline the same page forever.
             counts["baseline"] += 1
             lines.append(f"- {name}: baseline captured ({len(text)} chars) — comparison starts next run")
+            c.execute(
+                "INSERT INTO pages(agent,target,url,hash,text,fetched_at) VALUES(?,?,?,?,?,?) "
+                "ON CONFLICT(agent,target) DO UPDATE SET url=excluded.url, hash=excluded.hash, "
+                "text=excluded.text, fetched_at=excluded.fetched_at",
+                (agent, name, url, h, text, int(time.time())),
+            )
+            time.sleep(0.25)
+            continue
         else:
             counts["changed"] += 1
             old, new = paragraphs(row[1] or ""), paragraphs(text)
@@ -311,7 +353,7 @@ def pages_lines(agent: str, targets: list[tuple[str, str]], per_chars: int,
             lines.append(f"### {name} — {url}")
             lines.append(block or "  - (html changed, but no paragraph over 30 chars differed)")
         c.execute(
-            "INSERT INTO pages(agent,target,url,hash,text,fetched_at) VALUES(?,?,?,?,?,?) "
+            "INSERT INTO pages_pending(agent,target,url,hash,text,fetched_at) VALUES(?,?,?,?,?,?) "
             "ON CONFLICT(agent,target) DO UPDATE SET url=excluded.url, hash=excluded.hash, "
             "text=excluded.text, fetched_at=excluded.fetched_at",
             (agent, name, url, h, text, int(time.time())),
@@ -343,6 +385,8 @@ def render(agent: str, news: tuple[list[str], dict] | None,
     body.append("")
     if news and news[0]:
         body.append("## News")
+        if news[1].get("refs"):
+            body.append("News items are numbered. Cite one as [n]; never copy a news URL.")
         body.extend(news[0])
         body.append("")
     if pages and pages[0]:
@@ -360,6 +404,15 @@ def render(agent: str, news: tuple[list[str], dict] | None,
         body.append("")
         body.append(f"COLLECTOR OUTAGE: every one of the {totals['targets']} targets failed.")
     out.write_text("\n".join(body).rstrip() + "\n")
+    # Sidecar for [n] expansion. Always written (or removed), so a stale map
+    # from an earlier run cannot rewrite this run's citations.
+    refs = (news[1].get("refs") if news else None) or {}
+    refs_path = Path(str(out) + ".refs.json")
+    if refs:
+        refs_path.write_text(json.dumps({str(k): v for k, v in refs.items()},
+                                        ensure_ascii=False))
+    else:
+        refs_path.unlink(missing_ok=True)
     print(header)
     return 10 if total_outage else 0
 
@@ -376,6 +429,34 @@ def status() -> int:
     for a, n, last in pages:
         print(f"  {a:22} {n:5} pages  last {dt.datetime.fromtimestamp(last or 0):%Y-%m-%d %H:%M}")
     c.close()
+    return 0
+
+
+def commit(agent: str) -> int:
+    """Promote this run's pending items to delivered.
+
+    Called by the runner only after the digest passed validation. A failed or
+    killed writer therefore leaves the delta intact for the next run.
+    """
+    c = db()
+    news_n = c.execute(
+        "UPDATE seen SET committed=1 WHERE agent=? AND committed=0", (agent,)
+    ).rowcount
+    rows = c.execute(
+        "SELECT target,url,hash,text,fetched_at FROM pages_pending WHERE agent=?",
+        (agent,),
+    ).fetchall()
+    for target, url, h, text, fetched in rows:
+        c.execute(
+            "INSERT INTO pages(agent,target,url,hash,text,fetched_at) VALUES(?,?,?,?,?,?) "
+            "ON CONFLICT(agent,target) DO UPDATE SET url=excluded.url, hash=excluded.hash, "
+            "text=excluded.text, fetched_at=excluded.fetched_at",
+            (agent, target, url, h, text, fetched),
+        )
+    c.execute("DELETE FROM pages_pending WHERE agent=?", (agent,))
+    c.commit()
+    c.close()
+    print(f"COMMIT agent={agent} news={news_n} pages={len(rows)}")
     return 0
 
 
@@ -397,11 +478,15 @@ def main() -> int:
         # the headline would drop real hits. Dedupe alone is enough there.
         p.add_argument("--no-relevance", action="store_true")
         p.add_argument("--per-target-chars", type=int, default=1200)
+    p = sub.add_parser("commit")
+    p.add_argument("--agent", required=True)
     sub.add_parser("status")
     args = ap.parse_args()
 
     if args.mode == "status":
         return status()
+    if args.mode == "commit":
+        return commit(args.agent)
 
     out = Path(args.out)
     c = db()

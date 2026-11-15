@@ -196,9 +196,26 @@ case "$AGENT" in
       -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
       -d '{"query":"{ companies(first: 500) { edges { node { name idealCustomerProfile updatedAt } } } }"}' > "$TMP_JSON" 2>/dev/null; then
       rm -f "$TMP_JSON"
-      echo "FAIL $AGENT could not fetch company list from Twenty"; kb_fail "crm company list unavailable" 3; exit 3
-    fi
-    python3 - "$TMP_JSON" "$CW_LIMIT" "$CW_DAYS" > "$NAMES_CFG" <<'PY'
+      # 2026-11-15: Twenty (:3000) is an environmental dependency, and a CRM
+      # outage used to kill the whole run (exit 3, no digest) even though the
+      # research itself is news-based. Degrade instead: use the last list we
+      # fetched successfully, else a small curated fallback. Only when neither
+      # exists is this a real failure.
+      CW_CACHE="$OPS_DIR/state/customer-names.txt"
+      CW_FALLBACK="$OPS_DIR/config/customers-fallback.txt"
+      if [ -s "$CW_CACHE" ]; then
+        cp "$CW_CACHE" "$NAMES_CFG"
+        CW_AGE_D=$(( ( $(date +%s) - $(date -r "$CW_CACHE" +%s) ) / 86400 ))
+        echo "WARN $AGENT Twenty unreachable — using cached customer list (${CW_AGE_D}d old)"
+      elif [ -s "$CW_FALLBACK" ]; then
+        grep -v '^#' "$CW_FALLBACK" | sed '/^[[:space:]]*$/d' > "$NAMES_CFG"
+        echo "WARN $AGENT Twenty unreachable and no cache — using customers-fallback.txt (stale list)"
+      else
+        echo "FAIL $AGENT could not fetch company list from Twenty and no cache/fallback exists"
+        kb_fail "crm company list unavailable" 3; exit 3
+      fi
+    else
+      python3 - "$TMP_JSON" "$CW_LIMIT" "$CW_DAYS" > "$NAMES_CFG" <<'PY_EARLY'
 import json, sys, datetime
 jpath=sys.argv[1]; limit=int(sys.argv[2]); days=int(sys.argv[3])
 data=json.load(open(jpath))
@@ -220,8 +237,13 @@ rows.sort(key=lambda r: (1 if r[1] else 0, r[2].timestamp() if r[2] else 0), rev
 filtered=[r for r in rows if r[1] or (r[2] and r[2] >= cutoff)]
 filtered=(filtered or rows)[:limit]
 for name,_,_ in filtered: print(name)
-PY
-    rm -f "$TMP_JSON"
+PY_EARLY
+      rm -f "$TMP_JSON"
+      # Remember the last good list so the next CRM outage degrades to stale,
+      # not to "no digest".
+      mkdir -p "$OPS_DIR/state"
+      cp "$NAMES_CFG" "$OPS_DIR/state/customer-names.txt"
+    fi
     [ -s "$NAMES_CFG" ] || { echo "FAIL $AGENT empty filtered company list"; kb_fail "empty filtered list" 3; exit 3; }
     ;;
   competitor-scout) NAMES_CFG="$OPS_DIR/config/competitors.txt";  URLS_CFG="$OPS_DIR/config/competitors-urls.txt" ;;
@@ -341,6 +363,54 @@ if [ -s "$OUT_FILE" ] && grep -qaiE "Operation interrupted|Gateway disconnected"
   echo "FAIL $AGENT delivered an interruption stub: $REASON"; kb_fail "$REASON" 10; exit 10
 fi
 grep -qE "## .*(Digest|Research)" "$OUT_FILE" || { echo "FAIL $AGENT digest format missing (see $OUT_FILE)"; kb_fail "digest format missing" 11; exit 11; }
+
+# Expand [n] news citations from <delta>.refs.json. News URLs are Google News
+# redirect blobs; the model only sees numbers, so its output stays small.
+REFS_FILE="$DOSSIER.refs.json"
+if [ -s "$REFS_FILE" ]; then
+  python3 - "$OUT_FILE" "$REFS_FILE" <<'PY_REFS'
+import json, re, sys
+path, refs_path = sys.argv[1], sys.argv[2]
+try:
+    refs = json.load(open(refs_path))
+except Exception:
+    sys.exit(0)
+text = open(path, errors="replace").read()
+
+# Citations stay as [n] / [n, m] in the body: a Google News URL is ~400 chars
+# and inlining 14 of them turned a 12-line digest into unreadable soup. Append
+# one Sources block instead.
+NUM = r"[0-9]{1,3}"
+GROUP = re.compile(r"\[(" + NUM + r"(?:\s*,\s*" + NUM + r")*)\](?!\()")
+cited = []
+for m in GROUP.finditer(text):
+    for n in m.group(1).split(","):
+        n = n.strip()
+        if n in refs and n not in cited:
+            cited.append(n)
+if not cited:
+    print("refs: digest cited no news item numbers (WARN)")
+    sys.exit(0)
+
+lines = ["", "### Sources"]
+for n in sorted(cited, key=int):
+    r = refs[n]
+    url = r["url"] if isinstance(r, dict) else r
+    title = (r.get("title") if isinstance(r, dict) else "") or ""
+    title = re.sub(r"\s+-\s+[^-]+$", "", title).strip()
+    sep = " — " if title else ""
+    lines.append("[%s] %s%s%s" % (n, title, sep, url))
+if "### Sources" not in text:
+    text = text.rstrip() + "\n" + "\n".join(lines) + "\n"
+    open(path, "w").write(text)
+print("refs: %d source(s) appended" % len(cited))
+PY_REFS
+fi
+
+# Only a validated digest consumes the delta. A failed writer leaves both the
+# news rows and the page snapshots pending, so the next run re-offers them
+# instead of reporting "no change" for intelligence nobody ever saw.
+"$COLLECT_BIN" commit --agent "$AGENT" >>"$LOG" 2>&1 || true
 
 kb_done
 echo "PASS $AGENT → $OUT_FILE ($(wc -l < "$OUT_FILE") lines)"
