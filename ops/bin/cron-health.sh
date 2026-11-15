@@ -43,7 +43,7 @@ ARTIFACTS = {
     "79442a28f4c1": ("~/Documents/Obsidian Vault/KRITIS East Report.md", 26, "KRITIS East Distiller report"),
     "097216ccdf9f": ("~/Documents/Obsidian Vault/KRITIS West Report.md", 26, "KRITIS West Distiller report"),
     "979a3af62036": ("~/Documents/Obsidian Vault/KRITIS Master Audit.md", 170, "KRITIS Master Audit report (weekly)"),
-    "2424666b22a9": ("/tmp/shadow_ai_raw.txt", 26, "Shadow AI gatherer raw (shared w/ weekly vacuum)"),
+    "2424666b22a9": ("/tmp/shadow_ai_raw.txt", 26, "Shadow AI daily gatherer raw"),
     "f3221063fb96": ("/tmp/shadow_ai_weekly_raw.txt", 170, "Shadow AI weekly vacuum raw (own file since B2 — collision removed)"),
     "efa73ce56936": ("~/Documents/Obsidian Vault/Shadow AI Report.md", 170, "Shadow AI Distiller report (weekly)"),
     "6de6ca2e7086": ("~/twenty/sync_lusha.log", 26, "Lusha inbox watcher log"),

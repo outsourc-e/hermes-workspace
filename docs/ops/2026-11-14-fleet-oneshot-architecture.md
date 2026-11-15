@@ -15,6 +15,7 @@ failure, §7 to fix it, §9 to roll back.
 | Symptom | First command | Likely cause | Fix |
 |---|---|---|---|
 | Night job red, `collector rc=10` | `tail -30 ops/run/<agent>.log` | every fetch failed (network, parser, URL) | §6.2 |
+| Night job exits 4, `gate closed` | `ops/bin/cron-health.sh` then `ops/bin/cron-gate.sh` | a cron job logged a non-zero "skip" or its artifact went stale | §6.8 |
 | Night job "PASS … 0 model calls" but nothing collected for days | `ops/bin/collect.py status` | whole-collector outage *or* genuinely quiet | §6.2 |
 | `FAIL oneshot hit the N-token output cap` | `wc -c ops/run/<agent>.delta.md` | delta too large or model rambling | §6.4 |
 | `FAIL oneshot fleet slot busy` (rc 13) | `cat ops/state/fleet-slot.lock/owner` | another 65K job is running | §6.5 |
@@ -387,6 +388,39 @@ reload whenever another call chose a different size.
 **Fix applied.** `num_ctx` is computed per call (8K steps, floor 8192, ceiling
 65536) and `keep_alive` is explicit. Two consecutive small jobs reuse the same
 loaded context.
+
+### 6.8 A quiet distiller day that closed the gate
+
+**Symptom.** research agents exit `4` with `gate closed … artifact stale`, even
+though every distiller "ran".
+
+**Cause.** two separate quiet-day accounting bugs, both observed on the first
+night after the rewrite:
+
+1. `synth.py` returned **2** for "empty raw" (a day with no news). `no_agent`
+   cron treats a non-zero exit as a failed run, so a legitimately quiet day
+   became a failure; `cron-gate.sh` then closed for every research agent within
+   24 h.
+2. `cache-purge.sh` deleted `/tmp/shadow_ai_weekly_raw.txt` after **1 day**, but
+   the vacuum that writes it runs on Sundays only. For six days out of seven
+   `cron-health.sh` reported `artifact missing` — permanent chronic debt.
+
+**Fix applied.** A quiet day is exit **0** with empty stdout (nothing to
+deliver); `synth.py` also touches the report's mtime, because `cron-health.sh`
+uses artifact mtime as its "did the deterministic step run" signal. A *missing*
+raw file still exits 2 — that means the vacuum broke. The weekly raw now
+survives 8 days.
+
+**Rule.** In `no_agent` cron, "nothing to do" is exit 0 and silence. Non-zero
+means a human must look. Any "skip" that returns non-zero will eventually close
+the gate.
+
+**Diagnose:**
+```bash
+ops/bin/cron-health.sh            # per-job artifact + execution verdicts
+ops/bin/cron-gate.sh              # what the gate decided, and why
+hermes cron runs --limit 10       # non-zero exits are failures here
+```
 
 ---
 

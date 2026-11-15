@@ -47,8 +47,12 @@ for d in "$HOME/.hermes"/*/audio_cache "$HOME/.hermes"/*/cache; do
   [ -d "$d" ] && find "$d" -type f -mtime +7 -delete -print 2>/dev/null | log
 done
 
-# 6. pipeline scratch raws in /tmp (>24h)
-find /tmp -maxdepth 1 -type f \( -name "kritis_*_raw.txt" -o -name "shadow_ai*_raw.txt" -o -name "ai_protect_raw.txt" \) -mtime +1 -delete -print 2>/dev/null | log
+# 6. pipeline scratch raws in /tmp (>24h for daily jobs)
+find /tmp -maxdepth 1 -type f \( -name "kritis_*_raw.txt" -o -name "shadow_ai_raw.txt" -o -name "ai_protect_raw.txt" \) -mtime +1 -delete -print 2>/dev/null | log
+# ...but the WEEKLY Shadow AI vacuum runs on Sundays only (f3221063fb96 at 22:30).
+# Purging its raw after 1 day left cron-health reporting "artifact missing" for
+# six days out of seven. Keep it for the weekly cadence (7 d + 1 d slack).
+find /tmp -maxdepth 1 -type f -name "shadow_ai_weekly_raw.txt" -mtime +8 -delete -print 2>/dev/null | log
 
 # 7. workspace runtime logs >7d
 find "$WS_DIR/.runtime" -type f -mtime +7 -delete 2>/dev/null
