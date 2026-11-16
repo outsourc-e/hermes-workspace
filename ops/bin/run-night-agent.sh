@@ -135,7 +135,10 @@ if [ -f "$LOCK" ]; then find "$LOCK" -mmin +90 -exec rm -f {} \; 2>/dev/null || 
 # and would quarantine the prompt mid-retry (the retry then fails with
 # "no prompt file"). Every handled path sets ALL_CLEAN=1 first.
 lock_release() { [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"; return 0; }
-trap 'lock_release; { [ "${ALL_CLEAN:-1}" = 0 ] && kb_fail "signal/early-exit after $SECONDS s"; } 2>/dev/null || true' EXIT TERM
+# Belt and braces: only fail a run that actually claimed a card. An early exit
+# before kb_begin has nothing to quarantine, and treating it as a failure is how
+# the catch-up no-op wiped a good digest (see above).
+trap 'lock_release; { [ "${ALL_CLEAN:-1}" = 0 ] && [ -n "${CARD:-}" ] && kb_fail "signal/early-exit after $SECONDS s"; } 2>/dev/null || true' EXIT TERM
 echo $$ > "$LOCK"
 # A worker older than this run's budget cannot belong to a live run (the lock
 # serialises same-profile runs) — it is the orphan class from 2026-11-12.
@@ -169,8 +172,13 @@ fi
 kb_begin
 
 # B4 catch-up: nothing stale to adopt -> done quietly before any list fetch /
-# model spend (clean exit; the EXIT trap no-ops on an empty CARD).
+# model spend. ALL_CLEAN must be set here: the EXIT trap otherwise treats this
+# clean no-op as an early exit, calls kb_fail, and run-guard quarantines today's
+# digest AND deletes today's card. That silently wiped every night agent's
+# output at 14:15 each day (2026-11-14..16, ledger kind=card-deleted,
+# reason="signal/early-exit after 0 s").
 if [ "${CATCHUP:-0}" = "1" ] && [ -z "$CARD" ]; then
+  ALL_CLEAN=1
   echo "PASS $AGENT catch-up: no stale ready night-run cards — nothing to do"
   exit 0
 fi

@@ -20,6 +20,7 @@ failure, §7 to fix it, §9 to roll back.
 | `FAIL oneshot hit the N-token output cap` | `wc -c ops/run/<agent>.delta.md` | delta too large or model rambling | §6.4 |
 | Failed night, then the next run finds `new=0` | `sqlite3 ops/state/snapshots.db "select * from pages_pending;"` | delta pending after a failed digest (expected) | §6.9 |
 | Digest cites `[n]` but has no `### Sources` | `ls ops/run/<agent>.delta.md.refs.json` | sidecar missing or numbers mismatched | §6.4 |
+| Night digest and kanban card gone by afternoon | `grep card-deleted ops/run/skip-ledger.jsonl` | day catch-up treated a no-op as a crash | §6.10 |
 | `FAIL oneshot fleet slot busy` (rc 13) | `cat ops/state/fleet-slot.lock/owner` | another 65K job is running | §6.5 |
 | Job hangs > budget then rc 9 | `ps -ef \| grep oneshot` | wedged model call | watchdog fires; §6.6 |
 | `WARN report missing explicit mention of target` | — | soft: only some targets changed | ignore |
@@ -272,7 +273,7 @@ c.commit()"
 |---|---|---|
 | `ops/bin/test-ops-schedules.sh` | launchd timetable, plists in sync | 12/12 |
 | `ops/tests/test-cron-gate.sh` | gate, scopes, catch-up, card claims | 22/22 |
-| `ops/bin/test-scout-radar.sh` | night agents incl. no-change, outage, legacy, `[n]` sources | 15/15 (SR11 skipped: Twenty down) |
+| `ops/bin/test-scout-radar.sh` | night agents incl. no-change, outage, legacy, `[n]` sources, catch-up no-op | 16/16 (SR11 skipped: Twenty down) |
 | `ops/bin/test-product-intel.sh` | DEEP/LIGHT, cadence, candidates, guards | 17/17 |
 | `ops/bin/test-chief-of-staff.sh` | facts dossier, proposals, harvest | 12/12 |
 | `ops/bin/test-fleet-health.sh` | L1 matrix, L2 accept/degrade | 7/7 |
@@ -488,6 +489,39 @@ A non-empty result means a run delivered nothing and the delta is waiting. Do no
 "fix" it by deleting rows — just let the next run consume them.
 
 **Note.** Baselines commit immediately; only real changes wait for a digest.
+
+### 6.10 The day catch-up deleted the night's work
+
+**Symptom.** The night run writes `docs/ops/research/<date>-<agent>.md` and a
+kanban card. By late afternoon the digest is gone and the card with it, yet the
+agent's stamp says it succeeded. `ops/run/skip-ledger.jsonl` has a line like:
+
+```json
+{"ts": "2026-11-16T14:15:01", "kind": "card-deleted", "job": "customer-watcher",
+ "reason": "signal/early-exit after 0 s", "artifacts": "card=t_801c3282 mv=2"}
+```
+
+**Cause.** `day-catchup.sh` re-runs each agent at ~14:15 with `CATCHUP=1`. When
+there is no stale card to adopt, the runner exits **before** `kb_begin` sets a
+card, and the EXIT trap treated that clean no-op as an early exit
+(`ALL_CLEAN=0`), called `kb_fail`, and `run-guard.sh fail` did exactly what it
+is designed to do for a crash: quarantine today's digest and delete today's
+card. So every day at 14:15 the four bash agents lost the digest and the board
+row from the night before — the same "no cards on 11-15/16" symptom that looked
+like a kanban bug.
+
+**Fix applied.** The catch-up no-op sets `ALL_CLEAN=1`, and the EXIT trap now
+only fails a run that actually claimed a card (`[ -n "$CARD" ]`). A run that
+never began has nothing to quarantine.
+
+**Diagnose:**
+```bash
+grep card-deleted ops/run/skip-ledger.jsonl | tail -5
+ls -lt ops/run/quarantine | head
+```
+Quarantine directories stamped `HH:MM` near 14:15 containing a *good* digest are
+this bug, not a failed model call. SR17 in the scout battery is the regression
+test: catch-up with nothing to adopt must leave the digest and ledger untouched.
 
 ---
 

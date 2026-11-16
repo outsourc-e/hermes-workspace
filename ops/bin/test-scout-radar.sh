@@ -196,6 +196,22 @@ if [ $rc -eq 0 ] && [ -n "$F" ] \
   t_pass
 else t_fail "rc=$rc file=${F:-none} sources=$(grep -c '^\[' "$F" 2>/dev/null)"; fi
 
+# ── SR17 catch-up no-op must not destroy last night's digest ──
+t_start "SR17 catch-up nothing-to-do keeps the digest (no kb_fail from the trap)"
+sqlite3 "$KBDB" "update tasks set status='done' where assignee='competitor-scout' and status='ready';" 2>/dev/null || true
+F="$FIX/ws/docs/ops/research/$(date +%F)-competitor-scout.md"
+printf '## Competitor Digest — %s\n\nkeep me\n' "$(date +%F)" > "$F"
+LEDGER="$FIX/ws/ops/run/skip-ledger.jsonl"
+n0=$(grep -c 'signal/early-exit' "$LEDGER" 2>/dev/null || true)
+out=$(CATCHUP=1 run_sr sr17 competitor-scout 2>&1); rc=$?
+n1=$(grep -c 'signal/early-exit' "$LEDGER" 2>/dev/null || true)
+if [ $rc -eq 0 ] && [ -f "$F" ] && grep -q "keep me" "$F" \
+   && [ "${n1:-0}" = "${n0:-0}" ]; then
+  t_pass
+else
+  t_fail "rc=$rc digest=$([ -f "$F" ] && echo present || echo gone) early-exit-ledger=$n0->$n1"
+fi
+
 echo
 echo "== scout/radar battery: $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]
