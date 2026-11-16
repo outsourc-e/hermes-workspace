@@ -77,9 +77,13 @@ if [ -x "$KB" ]; then
     if [ -n "$cid" ] && "$KB" get "$cid" 2>/dev/null | grep -q "^title=$t\$"; then
       CARD="$cid"; "$KB" set "$CARD" --lane running >/dev/null 2>&1 || true
     else
+      # Keep the error: a silent create failure cost us the board trail for
+      # several nights (2026-11-15/16 had no cards although the runs happened).
       CARD=$("$KB" create --agent "$AGENT" --title "$t" --spec "nightly $AGENT run" \
-        --lane running --created-by "run-$AGENT" 2>/dev/null || true)
+        --lane running --created-by "run-$AGENT" 2>>"$LOG") || CARD=""
+      [ -n "$CARD" ] || echo "WARN $AGENT kanban card create failed (see $LOG)" | tee -a "$LOG"
     fi
+    echo "kanban: card ${CARD:-NONE} ($t)" >> "$LOG"
   }
 else
   kb_done()   { ALL_CLEAN=1; [ -x "$GUARD" ] && "$GUARD" pass "$AGENT" >/dev/null 2>&1 || true; }
