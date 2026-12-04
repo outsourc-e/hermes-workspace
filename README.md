@@ -1,5 +1,22 @@
 <div align="center">
 
+### From the maker of Hermes Workspace: [Aurora](https://getaurora.app)
+
+**Your AI team, running on your own computer.**
+Bring your own agents and harness — Claude Code, Codex, Cursor, OpenCode, Hermes and more — and run them as one team, from your computer or your phone.
+
+**[Join the waitlist → getaurora.app](https://getaurora.app)** · Private beta on Mac, Windows and iPhone
+
+<a href="https://getaurora.app"><img src="./docs/aurora/aurora-team.webp" alt="Aurora: meet your team. Every agent you run, in one app." width="720" /></a>
+
+<sub>Hermes Workspace stays free, open source and MIT-licensed. Aurora is a separate app.</sub>
+
+</div>
+
+---
+
+<div align="center">
+
 <img src="./public/claude-avatar.webp" alt="Hermes Workspace" width="80" style="border-radius: 16px" />
 <!-- avatar filename retained for cache stability — do not rename without coordinated cache-bust -->
 
