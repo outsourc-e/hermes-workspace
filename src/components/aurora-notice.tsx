@@ -93,8 +93,10 @@ export function AuroraNotice() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={close}
-            className="mt-2.5 inline-block rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-            style={{ background: 'var(--theme-accent)' }}
+            className="mt-2.5 inline-block rounded-lg px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+            // Inline colour: light themes restyle anchor text, which would
+            // otherwise override text-white on this link-as-button.
+            style={{ background: 'var(--theme-accent)', color: '#fff' }}
           >
             Join the waitlist
           </a>
