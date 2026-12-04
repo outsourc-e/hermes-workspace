@@ -7,9 +7,7 @@ Bring your own agents and harness — Claude Code, Codex, Cursor, OpenCode, Herm
 
 **[Join the waitlist → getaurora.app](https://getaurora.app)** · Private beta on Mac, Windows and iPhone
 
-<!-- Aurora clip or image goes here, linked to the site, e.g.
-<a href="https://getaurora.app"><img src="./docs/screenshots/aurora-banner.png" alt="Aurora: your AI team, running on your own computer" width="720" /></a>
--->
+<a href="https://getaurora.app"><img src="./docs/aurora/aurora-team.webp" alt="Aurora: meet your team. Every agent you run, in one app." width="720" /></a>
 
 <sub>Hermes Workspace stays free, open source and MIT-licensed. Aurora is a separate app.</sub>
 
