@@ -16,7 +16,9 @@ import {
   AuroraCard,
 } from './aurora-card'
 
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+;
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true
 
 const mounted: Array<() => Promise<void>> = []
