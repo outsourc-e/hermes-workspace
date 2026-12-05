@@ -105,11 +105,18 @@ export type DashboardStatus = {
   [key: string]: unknown
 }
 
+export class HermesHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+    this.name = 'HermesHttpError'
+  }
+}
+
 async function dashboardJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await dashboardFetch(path, init)
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`Hermes Agent dashboard ${path}: ${res.status} ${text}`)
+    throw new HermesHttpError(`Hermes Agent dashboard ${path}: ${res.status} ${text}`, res.status)
   }
   if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
