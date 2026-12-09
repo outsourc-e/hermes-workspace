@@ -19,6 +19,7 @@ describe('ordinary MiniMax catalogs', () => {
       ).toEqual([
         other,
         { id: 'MiniMax-M3.1-Flash', name: 'MiniMax-M3.1-Flash', provider },
+        { id: 'MiniMax-M4', name: 'MiniMax-M4', provider },
         { id: 'MiniMax-M3', provider },
         media,
         custom,
@@ -31,7 +32,7 @@ describe('ordinary MiniMax catalogs', () => {
       currentMiniMaxModels([
         { id: 'minimax-cn/MiniMax-M2.7', provider: 'minimax-cn' },
       ]).map((model) => model.id),
-    ).toEqual(['minimax-cn/MiniMax-M3.1-Flash', 'minimax-cn/MiniMax-M3'])
+    ).toEqual(['minimax-cn/MiniMax-M3.1-Flash', 'minimax-cn/MiniMax-M4', 'minimax-cn/MiniMax-M3'])
   })
 
   it('retains gateway metadata and uses only advertised verified routes', () => {
@@ -53,6 +54,8 @@ describe('ordinary MiniMax catalogs', () => {
         { id: 'minimax/minimax-m3.1-flash', provider: 'openrouter' },
       ]),
     ).toEqual([flash, m3])
+    const m4 = { id: 'minimax/minimax-m4', provider: 'openrouter', context_length: 1_000_000 }
+    expect(currentMiniMaxModels([m4])).toEqual([m4])
     expect(currentMiniMaxModels([m3])).toEqual([m3])
   })
 })

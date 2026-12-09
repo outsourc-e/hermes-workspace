@@ -98,7 +98,7 @@ describe('models route', () => {
     const payload = await response.json()
     expect(payload.models.map((model: { id: string }) => model.id)).toEqual([
       'MiniMax-M2.7', 'MiniMax-M2.5', 'custom/model',
-      'MiniMax-M3.1-Flash', 'MiniMax-M3', 'speech-02-hd',
+      'MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3', 'speech-02-hd',
     ])
     expect(writeFileSync).not.toHaveBeenCalled()
     vi.mocked(getGatewayCapabilities).mockReturnValue({ models: false } as any)

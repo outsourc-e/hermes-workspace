@@ -1,4 +1,4 @@
-export const MINIMAX_TEXT_MODELS = ['MiniMax-M3.1-Flash', 'MiniMax-M3']
+export const MINIMAX_TEXT_MODELS = ['MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3']
 
 type CatalogModel = {
   id?: string
@@ -50,7 +50,7 @@ export function currentMiniMaxModels<T extends CatalogModel>(
       const route = `${provider}:${prefix}`
       if (!gatewayRoutes.has(route)) {
         gatewayRoutes.add(route)
-        for (const current of ['minimax-m3.1-flash:free', 'minimax-m3']) {
+        for (const current of ['minimax-m3.1-flash:free', 'minimax-m4', 'minimax-m3']) {
           const entry = models.find(
             (candidate) =>
               candidate.id === `${prefix}${current}` &&

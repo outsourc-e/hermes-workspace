@@ -273333,7 +273333,7 @@ function getBearerToken() {
   }
   return "";
 }
-var MINIMAX_TEXT_MODELS = ["MiniMax-M3.1-Flash", "MiniMax-M3"];
+var MINIMAX_TEXT_MODELS = ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"];
 function currentMiniMaxModels(models) {
   const result = [];
   const directRoutes = /* @__PURE__ */ new Set();
@@ -273368,7 +273368,7 @@ function currentMiniMaxModels(models) {
       const route = `${provider}:${prefix3}`;
       if (!gatewayRoutes.has(route)) {
         gatewayRoutes.add(route);
-        for (const current3 of ["minimax-m3.1-flash:free", "minimax-m3"]) {
+        for (const current3 of ["minimax-m3.1-flash:free", "minimax-m4", "minimax-m3"]) {
           const entry = models.find(
             (candidate) => candidate.id === `${prefix3}${current3}` && candidate.provider === model.provider
           );
@@ -281107,6 +281107,7 @@ var init_router_BMEomgJZ = __esm({
       "gemini-2.5-pro": "Gemini 2.5 Pro",
       "gemini-2.5-flash": "Gemini 2.5 Flash",
       "MiniMax-M3.1-Flash": "MiniMax M3.1 Flash",
+      "MiniMax-M4": "MiniMax M4",
       "MiniMax-M3": "MiniMax M3",
       "MiniMax-M2.7": "MiniMax M2.7",
       "MiniMax-M2.7-Lightning": "MiniMax M2.7 Lightning"
@@ -282490,7 +282491,7 @@ var init_router_BMEomgJZ = __esm({
         id: "minimax",
         name: "MiniMax",
         logo: "/providers/minimax.png",
-        models: ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+        models: ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"],
         authType: "api_key",
         envKey: "MINIMAX_API_KEY"
       },
@@ -288214,6 +288215,7 @@ Rules:
       "gemini-2.5-pro": 1e6,
       "kimi-k2.6": 256e3,
       "MiniMax-M3.1-Flash": 1e6,
+      "MiniMax-M4": 1e6,
       "MiniMax-M3": 1e6,
       "MiniMax-M2.7": 204800
     };

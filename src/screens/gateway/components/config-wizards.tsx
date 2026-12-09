@@ -244,6 +244,7 @@ export const PROVIDER_COMMON_MODELS: Record<string, Array<{ value: string; label
   ],
   minimax: [
     { value: 'minimax/MiniMax-M3.1-Flash', label: 'MiniMax M3.1 Flash' },
+    { value: 'minimax/MiniMax-M4', label: 'MiniMax M4' },
     { value: 'minimax/MiniMax-M3', label: 'MiniMax M3' },
   ],
   xai: [

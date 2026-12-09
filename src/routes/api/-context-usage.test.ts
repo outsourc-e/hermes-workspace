@@ -39,6 +39,7 @@ afterEach(() => {
 describe('context usage estimation', () => {
   it.each([
     ['MiniMax-M3.1-Flash', 1_000_000],
+    ['MiniMax-M4', 1_000_000],
     ['MiniMax-M3', 1_000_000],
     ['MiniMax-M2.7', 204_800],
   ])('uses the model-specific fallback context window for %s', async (model, maxTokens) => {

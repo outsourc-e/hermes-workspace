@@ -30,6 +30,7 @@ const MODEL_MAP: Record<string, string> = {
   'gemini-2.5-pro': 'Gemini 2.5 Pro',
   'gemini-2.5-flash': 'Gemini 2.5 Flash',
   'MiniMax-M3.1-Flash': 'MiniMax M3.1 Flash',
+  'MiniMax-M4': 'MiniMax M4',
   'MiniMax-M3': 'MiniMax M3',
   'MiniMax-M2.7': 'MiniMax M2.7',
   'MiniMax-M2.7-Lightning': 'MiniMax M2.7 Lightning',
