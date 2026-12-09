@@ -16,7 +16,14 @@ import {
   Sun01Icon,
   VolumeHighIcon,
 } from '@hugeicons/core-free-icons'
-import { Component, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type * as React from 'react'
 import type { AccentColor, SettingsThemeMode } from '@/hooks/use-settings'
 import type { LoaderStyle } from '@/hooks/use-chat-settings'
@@ -152,14 +159,27 @@ const SETTINGS_CARD_CLASS =
 
 // ── Section components ──────────────────────────────────────────────────
 
-const PROVIDER_CARDS: Array<{
+type ProviderCard = {
   id: string
   name: string
   logo: string
   models: Array<string>
   authType: 'oauth' | 'api_key' | 'none'
   envKey?: string
-}> = [
+  /** Reported by the agent's model picker (e.g. a plugin provider), not built in. */
+  agentProvided?: boolean
+  authenticated?: boolean
+}
+
+/** Shape returned by /api/agent-providers. */
+type AgentProvider = {
+  id: string
+  name: string
+  authenticated: boolean
+  models: Array<string>
+}
+
+const PROVIDER_CARDS: Array<ProviderCard> = [
   // Local providers first — zero setup
   {
     id: 'ollama',
@@ -336,9 +356,67 @@ function HermesContent() {
     }>
     models: Array<{ id: string; name: string; provider: string }>
   } | null>(null)
+  // Providers the agent itself reports (its model picker), with auth state and
+  // live model lists. Extra ones (plugin providers such as "Claude Code
+  // (subscription)") get their own cards; built-in ones use the live data.
+  const [agentProviders, setAgentProviders] = useState<Array<AgentProvider>>(
+    [],
+  )
+  const [agentProvidersError, setAgentProvidersError] = useState<
+    string | null
+  >(null)
+  const agentCards = useMemo<Array<ProviderCard>>(() => {
+    const builtIn = new Set(PROVIDER_CARDS.map((p) => p.id))
+    return agentProviders
+      .filter((p) => !builtIn.has(p.id))
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        logo: '',
+        models: p.models,
+        authType: 'none' as const,
+        agentProvided: true,
+        authenticated: p.authenticated,
+      }))
+  }, [agentProviders])
+  const providerCards = useMemo(
+    () => [...PROVIDER_CARDS, ...agentCards],
+    [agentCards],
+  )
+  const isAgentAuthenticated = (providerId: string) =>
+    agentProviders.some((p) => p.id === providerId && p.authenticated)
+
+  const loadAgentProviders = useCallback(async () => {
+    try {
+      const res = await fetch('/api/agent-providers')
+      const d = (await res.json()) as {
+        providers?: Array<AgentProvider>
+        error?: string
+        restartRequired?: boolean
+      }
+      const providers = d.providers || []
+      setAgentProviders(providers)
+      setAgentProvidersError(
+        d.restartRequired
+          ? 'Hermes was updated and needs a restart before it can list models — run: systemctl restart hermes-gateway hermes-dashboard (or restart Hermes), then reopen Settings. Model lists below may be out of date.'
+          : d.error
+            ? `Could not load live models from Hermes: ${d.error}. Model lists below may be out of date.`
+            : null,
+      )
+      return providers
+    } catch {
+      return []
+    }
+  }, [])
 
   const fetchModelsForProvider = useCallback(
     (providerId: string) => {
+      // The agent's live list beats the hard-coded card models
+      const live = agentProviders.find((p) => p.id === providerId)
+      if (live && live.models.length > 0) {
+        setAvailableModels(live.models)
+        return
+      }
       // For local providers, prefer auto-discovered models first
       if (localDiscovery) {
         const discovered = localDiscovery.models
@@ -362,8 +440,12 @@ function HermesContent() {
           setAvailableModels(card?.models || [])
         })
     },
-    [localDiscovery],
+    [localDiscovery, agentProviders],
   )
+
+  useEffect(() => {
+    void loadAgentProviders()
+  }, [loadAgentProviders])
 
   useEffect(() => {
     fetch('/api/local-providers')
@@ -589,6 +671,18 @@ function HermesContent() {
             `${provider.name} OAuth is connected. TUI and WebUI will use the shared Hermes credentials.`,
           )
           await refreshConfig()
+          // Continue to model selection with the provider's live models
+          const providers = await loadAgentProviders()
+          const live = providers.find((p) => p.id === provider.id)
+          setOauthProviderId(null)
+          setActiveProvider(provider.id)
+          setActiveModel('')
+          setAvailableModels(
+            live?.models.length ? live.models : provider.models,
+          )
+          setMsg(
+            `${provider.name} connected — pick a model, then Set as default.`,
+          )
           return
         }
         throw new Error(pollData.message || 'OAuth authorization failed')
@@ -650,8 +744,16 @@ function HermesContent() {
         <p className="mb-3 text-[11px]" style={mutedStyle}>
           Select your AI provider. OAuth providers authenticate via browser.
         </p>
+        {agentProvidersError ? (
+          <div
+            className="mb-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-200"
+            role="alert"
+          >
+            {agentProvidersError}
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {PROVIDER_CARDS.map((p) => {
+          {providerCards.map((p) => {
             const isActive =
               (oauthProviderId || localProviderId || activeProvider) === p.id
             const localOnline =
@@ -659,12 +761,15 @@ function HermesContent() {
               true
             // verified = truly available right now. OAuth status isn't tracked
             // here, so OAuth providers stay neutral until an actual session
-            // check is wired. Local providers require live discovery hit.
-            const verified =
-              (p.authType === 'none' && localOnline) ||
-              (p.authType === 'api_key' &&
-                !!p.envKey &&
-                !!configuredKeys[p.envKey])
+            // check is wired. Local providers require live discovery hit;
+            // agent-provided ones carry the agent's own auth check.
+            const verified = p.agentProvided
+              ? p.authenticated === true
+              : (p.authType === 'oauth' && isAgentAuthenticated(p.id)) ||
+                (p.authType === 'none' && localOnline) ||
+                (p.authType === 'api_key' &&
+                  !!p.envKey &&
+                  !!configuredKeys[p.envKey])
             const missingKey =
               p.authType === 'api_key' && !verified && p.id !== 'custom'
             // hasKey gates click — keep OAuth + local clickable (existing
@@ -679,6 +784,15 @@ function HermesContent() {
                 key={p.id}
                 type="button"
                 onClick={() => {
+                  // Already signed in per the agent: go to its models instead of
+                  // restarting the OAuth flow (sign in again from the CLI if needed)
+                  if (
+                    p.agentProvided ||
+                    (p.authType === 'oauth' && isAgentAuthenticated(p.id))
+                  ) {
+                    selectProvider(p.id)
+                    return
+                  }
                   const action = getProviderClickAction({
                     providerId: p.id,
                     authType: p.authType,
@@ -725,7 +839,16 @@ function HermesContent() {
                       (lp) => lp.id === p.id,
                     )
                     if (disc?.online) return '🟢 Detected'
-                    if (p.authType === 'oauth') return 'OAuth'
+                    if (p.agentProvided) {
+                      return p.authenticated
+                        ? 'Agent · signed in'
+                        : 'Agent · sign in via CLI'
+                    }
+                    if (p.authType === 'oauth') {
+                      return isAgentAuthenticated(p.id)
+                        ? 'OAuth · signed in'
+                        : 'OAuth'
+                    }
                     if (p.authType === 'none') return 'Local'
                     return hasKey ? 'Key set' : 'Key required'
                   })()}
@@ -905,7 +1028,7 @@ function HermesContent() {
                 .map((m) => m.id)
               if (discovered && discovered.length > 0) return discovered
               return (
-                PROVIDER_CARDS.find((p) => p.id === activeProvider)?.models ||
+                providerCards.find((p) => p.id === activeProvider)?.models ||
                 []
               )
             })().map((model) => (
@@ -1268,7 +1391,7 @@ function HermesContent() {
           <span className="font-mono font-medium">{activeModel || '—'}</span>
           <span style={mutedStyle}>Provider</span>
           <span className="font-mono font-medium">
-            {PROVIDER_CARDS.find((p) => p.id === activeProvider)?.name ||
+            {providerCards.find((p) => p.id === activeProvider)?.name ||
               activeProvider ||
               '—'}
           </span>
