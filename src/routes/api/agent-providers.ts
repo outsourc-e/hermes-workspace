@@ -28,7 +28,20 @@ export const Route = createFileRoute('/api/agent-providers')({
         try {
           const res = await dashboardFetch('/api/model/options')
           if (!res.ok) {
-            return json({ ok: false, providers: [] })
+            // Pass the agent's reason through, e.g. its 503 "Restart required"
+            // after an update on disk, so the UI can say so instead of guessing
+            const body = (await res.json().catch(() => null)) as {
+              detail?: unknown
+            } | null
+            const detail =
+              typeof body?.detail === 'string' ? body.detail : undefined
+            return json({
+              ok: false,
+              providers: [],
+              error: detail || `Hermes dashboard returned ${res.status}`,
+              restartRequired:
+                res.status === 503 && /restart/i.test(detail || ''),
+            })
           }
           const data = (await res.json()) as DashboardModelOptions
           const providers = (data.providers || []).flatMap((p) => {
@@ -46,7 +59,11 @@ export const Route = createFileRoute('/api/agent-providers')({
           })
           return json({ ok: true, providers })
         } catch {
-          return json({ ok: false, providers: [] })
+          return json({
+            ok: false,
+            providers: [],
+            error: 'Hermes dashboard is not reachable',
+          })
         }
       },
     },

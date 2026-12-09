@@ -362,6 +362,9 @@ function HermesContent() {
   const [agentProviders, setAgentProviders] = useState<Array<AgentProvider>>(
     [],
   )
+  const [agentProvidersError, setAgentProvidersError] = useState<
+    string | null
+  >(null)
   const agentCards = useMemo<Array<ProviderCard>>(() => {
     const builtIn = new Set(PROVIDER_CARDS.map((p) => p.id))
     return agentProviders
@@ -386,9 +389,20 @@ function HermesContent() {
   const loadAgentProviders = useCallback(async () => {
     try {
       const res = await fetch('/api/agent-providers')
-      const d = (await res.json()) as { providers?: Array<AgentProvider> }
+      const d = (await res.json()) as {
+        providers?: Array<AgentProvider>
+        error?: string
+        restartRequired?: boolean
+      }
       const providers = d.providers || []
       setAgentProviders(providers)
+      setAgentProvidersError(
+        d.restartRequired
+          ? 'Hermes was updated and needs a restart before it can list models — run: systemctl restart hermes-gateway hermes-dashboard (or restart Hermes), then reopen Settings. Model lists below may be out of date.'
+          : d.error
+            ? `Could not load live models from Hermes: ${d.error}. Model lists below may be out of date.`
+            : null,
+      )
       return providers
     } catch {
       return []
@@ -730,6 +744,14 @@ function HermesContent() {
         <p className="mb-3 text-[11px]" style={mutedStyle}>
           Select your AI provider. OAuth providers authenticate via browser.
         </p>
+        {agentProvidersError ? (
+          <div
+            className="mb-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-200"
+            role="alert"
+          >
+            {agentProvidersError}
+          </div>
+        ) : null}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {providerCards.map((p) => {
             const isActive =
