@@ -173,6 +173,7 @@ function applySetDefaultModel(
   patch: SetDefaultModelPatch,
 ): HermesConfigPatchResult {
   const config = readYamlConfig(paths.configPath)
+  const previousProvider = config.provider
   config.provider = patch.providerId
 
   // Preserve any nested-form extension fields (e.g. temperature, max_tokens)
@@ -181,6 +182,14 @@ function applySetDefaultModel(
   const existing = config.model
   if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
     const next = { ...(existing as Record<string, unknown>) }
+    // Hermes honours model.base_url for whatever provider is set, so a stale
+    // route would send the new provider's credential to the old endpoint
+    // (hermes-agent #113719). Drop it on a provider switch, as Hermes does.
+    if ((next.provider ?? previousProvider) !== patch.providerId) {
+      delete next.base_url
+      delete next.api_key
+      delete next.api_mode
+    }
     next.default = patch.modelId
     next.provider = patch.providerId
     config.model = next

@@ -76,6 +76,57 @@ describe('applyHermesConfigPatch', () => {
     expect(parsed.provider).toBe('openrouter')
   })
 
+  it('set-default-model drops the previous provider route when the provider changes', () => {
+    fs.mkdirSync(tmpHome, { recursive: true })
+    fs.writeFileSync(
+      path.join(tmpHome, 'config.yaml'),
+      'model:\n  default: some/model\n  provider: openrouter\n  base_url: https://openrouter.ai/api/v1\n  api_mode: chat_completions\n  api_key: sk-old\n  temperature: 0.7\n',
+      'utf-8',
+    )
+
+    const paths = resolveHermesConfigPaths()
+    applyHermesConfigPatch(paths, {
+      action: 'set-default-model',
+      providerId: 'nous',
+      modelId: 'openai/gpt-6-luna',
+    })
+
+    const parsed = YAML.parse(
+      fs.readFileSync(path.join(tmpHome, 'config.yaml'), 'utf-8'),
+    )
+    // The new provider's credential must not be sent to the old endpoint
+    expect(parsed.model).toEqual({
+      default: 'openai/gpt-6-luna',
+      provider: 'nous',
+      temperature: 0.7,
+    })
+  })
+
+  it('set-default-model keeps the route when the provider is unchanged', () => {
+    fs.mkdirSync(tmpHome, { recursive: true })
+    fs.writeFileSync(
+      path.join(tmpHome, 'config.yaml'),
+      'model:\n  default: old\n  provider: custom\n  base_url: http://localhost:8080/v1\n',
+      'utf-8',
+    )
+
+    const paths = resolveHermesConfigPaths()
+    applyHermesConfigPatch(paths, {
+      action: 'set-default-model',
+      providerId: 'custom',
+      modelId: 'new',
+    })
+
+    const parsed = YAML.parse(
+      fs.readFileSync(path.join(tmpHome, 'config.yaml'), 'utf-8'),
+    )
+    expect(parsed.model).toEqual({
+      default: 'new',
+      provider: 'custom',
+      base_url: 'http://localhost:8080/v1',
+    })
+  })
+
   it('set-api-key writes the env value to .env', () => {
     const paths = resolveHermesConfigPaths()
     applyHermesConfigPatch(paths, {
