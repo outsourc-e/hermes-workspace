@@ -211,6 +211,20 @@ CRON=$(crontab -l 2>/dev/null | grep -c hermes_watchdog)
 [ "$CRON" -ge 1 ] 2>/dev/null && t "T14 watchdog crontab present" PASS "hermes_watchdog.sh scheduled" \
                              || t "T14 watchdog crontab present" FAIL "no hermes watchdog cron entry"
 
+# ------------------------------------------------- T15 harness/provider drift
+HDOUT=$("$OPS_DIR/ops/bin/harness-doctor.sh" --quiet 2>&1)
+HDRC=$?
+if [ "$HDRC" -eq 0 ]; then
+  HDW=$(echo "$HDOUT" | grep -c '| WARN |')
+  if [ "${HDW:-0}" -gt 0 ]; then
+    t "T15 harness/provider contract" WARN "contract holds, ${HDW} advisory(ies): $(echo "$HDOUT" | grep '| WARN |' | head -1 | sed 's/^| //;s/ |$/ —/')"
+  else
+    t "T15 harness/provider contract" PASS "goose config ↔ Buzz agent ↔ ollama agree"
+  fi
+else
+  t "T15 harness/provider contract" FAIL "$(echo "$HDOUT" | grep '| FAIL |' | head -1 | sed 's/^| //;s/ |$/ —/') → ops/bin/harness-doctor.sh"
+fi
+
 say ""
 say "Summary: $pass PASS / $warn WARN / $fail FAIL"
 [ -s "$OUT" ] && say "Details:" && say '```' && cat "$OUT" >> "$LOG" && say '```'
