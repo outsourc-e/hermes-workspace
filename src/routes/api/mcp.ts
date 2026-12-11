@@ -123,14 +123,20 @@ export const Route = createFileRoute('/api/mcp')({
 
           let servers: ReturnType<typeof normalizeMcpList>
           if (capabilities.mcp) {
-            const response = await mcpFetch('/api/mcp', {
-              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-            })
-            if (!response.ok) {
+            // Try /api/mcp first, fall back to /api/mcp/servers (dashboard only serves the latter).
+            const listPaths = ['/api/mcp', '/api/mcp/servers']
+            let response: Response | null = null
+            for (const path of listPaths) {
+              try {
+                response = await mcpFetch(path, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+                if (response.ok || response.status === 401) break // 401 means endpoint exists but needs auth retry
+              } catch { /* continue to next path */ }
+            }
+            if (!response || (!response.ok && response.status !== 404)) {
               return json(
                 {
                   ...unavailableListPayload(),
-                  error: `MCP list failed (${response.status})`,
+                  error: `MCP list failed (${response?.status ?? 'no response'})`,
                 },
                 { status: 502 },
               )
@@ -209,19 +215,50 @@ export const Route = createFileRoute('/api/mcp')({
           }
           const input = parsed.value
           if (capabilities.mcp) {
-            const response = await mcpFetch('/api/mcp', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(input),
-              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-            })
-            const body = (await response.json().catch(() => ({}))) as unknown
-            const server = normalizeMcpServer(
-              (body as Record<string, unknown>).server ?? body,
-            )
+            // Try /api/mcp first, fall back to /api/mcp/servers (dashboard only serves the latter).
+            // Take the FIRST NON-401: a 401 means the endpoint exists but wants auth retry,
+            // so keep looking; if every path 401s, fall back to the first one for its error body.
+            const createPaths = ['/api/mcp', '/api/mcp/servers']
+            let response: Response | null = null
+            let unauthorized: Response | null = null
+            let body: Record<string, unknown> = {}
+            for (const path of createPaths) {
+              try {
+                const candidate = await mcpFetch(path, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(input),
+                  signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                })
+                const candidateBody =
+                  (await candidate.json().catch(() => ({}))) as Record<string, unknown>
+                if (candidate.status === 401) {
+                  if (unauthorized === null) {
+                    unauthorized = candidate
+                    body = candidateBody
+                  }
+                  continue // endpoint exists but needs auth retry — try the other path
+                }
+                response = candidate
+                body = candidateBody
+                break
+              } catch { /* continue to next path */ }
+            }
+            if (response === null && unauthorized !== null) response = unauthorized
+            if (!response) {
+              return json({ ok: false, error: 'MCP create failed (no response)' }, { status: 502 })
+            }
+            // Validate the body shape BEFORE normalizing: an auth/error payload
+            // must not fabricate a server from a bare error object.
+            const shape = (body.server ?? body) as Record<string, unknown> | undefined
+            const server =
+              shape && typeof shape === 'object' &&
+              (typeof shape.name === 'string' || typeof shape.id === 'string')
+                ? normalizeMcpServer(shape)
+                : null
             if (!response.ok || !server) {
               const errMsg =
-                ((body as Record<string, unknown>).error as string | undefined) ||
+                (body.error as string | undefined) ||
                 `MCP create failed (${response.status})`
               return json({ ok: false, error: errMsg }, { status: response.status || 502 })
             }

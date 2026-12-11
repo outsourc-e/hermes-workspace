@@ -67,6 +67,10 @@ function parseManifestEntries(data: unknown): HubMcpEntry[] {
     // Smithery entries use `qualifiedName` (e.g. "smithery-ai/github");
     // legacy/manual manifests may use `name`. Prefer qualified, fall back.
     const rawAny = raw as Record<string, unknown>
+    // Skip remote-only servers (cloud-hosted on Smithery infrastructure).
+    // They lack command/args and can't be installed locally.
+    if (rawAny.remote === true) continue
+
     const qualified =
       typeof rawAny.qualifiedName === 'string' ? rawAny.qualifiedName.trim() : ''
     const display =
@@ -74,6 +78,11 @@ function parseManifestEntries(data: unknown): HubMcpEntry[] {
     const fallbackName = typeof raw.name === 'string' ? raw.name.trim() : ''
     const name = qualified || fallbackName || display
     if (!name) continue
+
+    // Skip entries that have neither command nor url — not installable.
+    const hasCommand = typeof raw.command === 'string' && raw.command.trim().length > 0
+    const hasUrl = typeof raw.url === 'string' && raw.url.trim().length > 0
+    if (!hasCommand && !hasUrl) continue
 
     const description = typeof raw.description === 'string' ? raw.description.trim() : ''
     const homepage =

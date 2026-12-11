@@ -519,23 +519,30 @@ async function probeMcp(): Promise<boolean> {
   // Use dashboardFetch so the probe goes through the same authenticated path
   // workspace routes use at runtime — otherwise an auth-protected dashboard
   // /api/mcp would falsely report capability=false (Codex MAJOR finding).
-  try {
-    const res = await dashboardFetch('/api/mcp', {
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    })
-    if (await validate(res)) return true
-  } catch {
-    // fall through to gateway path
+  // Try both the legacy endpoint (/api/mcp) and the newer one (/api/mcp/servers)
+  // to stay compatible across hermes-agent versions.
+  for (const path of ['/api/mcp', '/api/mcp/servers']) {
+    try {
+      const res = await dashboardFetch(path, {
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      })
+      if (await validate(res)) return true
+    } catch {
+      // continue to next path
+    }
   }
-  try {
-    const res = await fetch(`${CLAUDE_API}/api/mcp`, {
-      headers: authHeaders(),
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    })
-    return await validate(res)
-  } catch {
-    return false
+  for (const path of ['/api/mcp', '/api/mcp/servers']) {
+    try {
+      const res = await fetch(`${CLAUDE_API}${path}`, {
+        headers: authHeaders(),
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      })
+      if (await validate(res)) return true
+    } catch {
+      // continue to next path
+    }
   }
+  return false
 }
 
 /**
