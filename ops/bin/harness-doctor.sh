@@ -125,7 +125,7 @@ for x in a: print("agent=|%s|%s|%s|%s" % (x.get("type",""),x.get("name",""),x.ge
   else
     t "H09 Buzz agent identities" WARN "0 agents registered"
   fi
-  printf '%s\n' "$AG" | grep '^agent=' | while IFS='|' read -r _ ty nm pk rel; do
+  [ "$QUIET" = 0 ] && printf '%s\n' "$AG" | grep '^agent=' | while IFS='|' read -r _ ty nm pk rel; do
     printf '    %-24s %-16s %s… %s\n' "$ty" "$nm" "$pk" "$rel"
   done
   PGA=$(pgrep -f 'Buzz.app/Contents/Resources/bin/goose-acp' | head -1)

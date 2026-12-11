@@ -60,7 +60,18 @@ Flotte vorbehalten.
 | Antwort plötzlich kaputt nach Studio-Start/Stop | Host zeigt auf `:8888` | Host auf `:11434` |
 | Alles grün, Agent stumm | Mac schläft / Relay-Session weg | Buzz-Fenster offen lassen; `buzz auth desktop list` |
 
-## 5. Was der Guard nicht kann
+## 5. Wer prüft wann
+
+| Auslöser | Prüfung | Ort |
+|---|---|---|
+| stündlich | `harness-doctor.sh --quiet` — loggt nur FAILs | `~/hermes_scripts/hermes_watchdog.sh` (cron `0 * * * *`), Log `~/hermes_scripts/watchdog.log` |
+| Test-Suite-Lauf | `T15 harness/provider contract` | `ops/tests/test-hermes-health.sh` |
+| nach jedem Buzz-Dialog „Save defaults" | manuell | `ops/bin/harness-doctor.sh` |
+
+Der stündliche Lauf ist die eigentliche Absicherung: Drift wird innerhalb einer
+Stunde sichtbar, nicht erst wenn ein Agent stumm bleibt.
+
+## 6. Was der Guard nicht kann
 
 Er liest Buzz-Dateien, aber er bedient die GUI nicht: Ein Klick auf
 „Save defaults" lässt sich nicht erzwingen. Er erkennt Drift innerhalb von
