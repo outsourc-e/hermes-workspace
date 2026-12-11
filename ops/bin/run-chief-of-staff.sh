@@ -7,7 +7,7 @@
 #   1 INPUTS   — dump Buzz channels since last run → run/cos-inputs/buzz-<ch>.txt;
 #                CRM company list; cos-github-sweep.sh snapshot
 #   2 GENERATE — compose prompt from ops/agents/chief-of-staff.md, run hermes chief-of-staff (-t web,file)
-#           Primary: ternary-bonsai-2-27b:q2_0 (Ollama @11434, proxied to :8555) → fallback same
+#           Primary: local (Ollama @11434, proxied to :8555) → fallback same
 #   3 VALIDATE — enforce Morning Brief section contract + ≥3 proposal blocks
 #   4 PUBLISH  — research dir + Obsidian Intelligence/Morning-Brief/ + Buzz #morning-brief + notify
 #   5 PROPOSE  — parse Proposal blocks → post each to #approvals → track in run/cos-proposals.jsonl
@@ -25,12 +25,14 @@ COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
 ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
 # Model routing — locked 2026-10-11
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
 # Load Buzz posting defaults (BUZZ_RELAY_URL, BUZZ_POST_DIGESTS=1).
 [ -f "$OPS_DIR/config/buzz.env" ] && source "$OPS_DIR/config/buzz.env"
+# opt-in integrations (buzz/slack) — see ops/bin/integrations.sh + docs/ops/integrations.md
+[ -f "$OPS_DIR/config/integrations.env" ] && source "$OPS_DIR/config/integrations.env"
 WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
 AGENT="chief-of-staff"
 TPL="$OPS_DIR/agents/$AGENT.md"
@@ -88,28 +90,15 @@ else
 fi
 
 # ── window + lock + preflight ────────────────────────────────────────────────
+. "$OPS_DIR/bin/night-window.sh"
 h=$(date +%H)
 TODAY_COS=$(date +%F)
-if [ "${FORCE:-0}" != "1" ]; then
-  if [ $h -ge 0 ] && [ $h -le 6 ]; then
-    :
-  else
-    # Staleness catch-up gate (2026-11-09): ONE morning catch-up if last
-    # success ≥22h old; ledger the skip otherwise.
-    LAST=$([ -f "$RUN_DIR/last-success-$AGENT.stamp" ] && cat "$RUN_DIR/last-success-$AGENT.stamp" || echo 0)
-    AGE_H=$(( ($(date +%s) - ${LAST:-0}) / 3600 ))
-    if [ -f "$RUN_DIR/catchup-$AGENT.stamp" ] && grep -q "^$TODAY_COS$" "$RUN_DIR/catchup-$AGENT.stamp" 2>/dev/null; then
-      echo "FAIL outside night window (hour=$h) — catch-up already used today"; "$GUARD_COS" skipped "$AGENT" 5 "outside window, catch-up used today" >/dev/null 2>&1 || true; exit 5
-    fi
-    if [ "$AGE_H" -ge 22 ]; then
-      echo "$TODAY_COS" > "$RUN_DIR/catchup-$AGENT.stamp"
-      echo "GATE-OPEN $AGENT staleness catch-up: last success ${AGE_H}h ago"
-    else
-      echo "FAIL outside night window (hour=$h) — last success ${AGE_H}h ago is fresh"
-      "$GUARD_COS" skipped "$AGENT" 5 "outside window (last success ${AGE_H}h ago)" >/dev/null 2>&1 || true; exit 5
-    fi
-  fi
+# Night-only (2026-12-08): no staleness catch-up into the day.
+if [ "${FORCE:-0}" != "1" ] && ! in_night_window "$h"; then
+  echo "FAIL outside night window (hour=$h, window ${NIGHT_START_HOUR}-${NIGHT_END_HOUR})"
+  "$GUARD_COS" skipped "$AGENT" 5 "outside window (hour=$h)" >/dev/null 2>&1 || true; exit 5
 fi
+TIMEOUT_SECS=$(night_cap_timeout "$TIMEOUT_SECS")
 [ -e "$LOCK" ] && { echo "FAIL already running/stale lock"; "$GUARD_COS" skipped "$AGENT" 8 "already running/stale lock" >/dev/null 2>&1 || true; exit 8; }
 if [ -f "$LOCK" ]; then find "$LOCK" -mmin +90 -exec rm -f {} \; 2>/dev/null || true; fi
 # EXIT/TERM only — an ERR trap would fire on handled non-zero rc and quarantine
@@ -136,8 +125,11 @@ SINCE_TS=$(python3 -c "import datetime as dt;print(int((dt.datetime.now()-dt.tim
 kb_begin
 
 # ─── PHASE 0: HARVEST approvals ──────────────────────────────────────────────
+# opt-in: buzz disabled → the approval harvest runs with dry semantics (no
+# relay reads, no issue creation) instead of tracebacking on a missing binary.
+BUZZ_DRY="$([ "${ENABLE_BUZZ:-0}" = "1" ] && echo "${DRYRUN:-0}" || echo 1)"
 echo "--- [$AGENT] phase 0: harvest approvals ---"
-python3 - "$JSONL" "$HARVEST" "$OWNER_PUBKEY" "${DRYRUN:-0}" <<'PY'
+python3 - "$JSONL" "$HARVEST" "$OWNER_PUBKEY" "$BUZZ_DRY" <<'PY'
 import json, os, subprocess, sys
 jsonl, out_path, owner, dry = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 def buzz(key_env, *args):
@@ -169,7 +161,7 @@ print(f"harvest: {len(results)} open proposals checked")
 PY
 
 # act on approvals (needs live relay + gh) unless DRYRUN
-if [ "${DRYRUN:-0}" != "1" ]; then
+if [ "$BUZZ_DRY" != "1" ]; then
   source "$OPS_DIR/secrets/agent-keys.env"
   export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-http://localhost:3010}"
   python3 - "$HARVEST" "$JSONL" <<'PY'
@@ -208,7 +200,7 @@ fi
 
 # ─── PHASE 1: INPUTS ─────────────────────────────────────────────────────────
 echo "--- [$AGENT] phase 1: inputs ---"
-if [ "${BUZZ_DUMP:-1}" = "1" ] && [ "${DRYRUN:-0}" != "1" ]; then
+if [ "${BUZZ_DUMP:-1}" = "1" ] && [ "${ENABLE_BUZZ:-0}" = "1" ] && [ "${DRYRUN:-0}" != "1" ]; then
   source "$OPS_DIR/secrets/agent-keys.env"
   export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-http://localhost:3010}"
   for CH in $CHANNELS; do
@@ -232,6 +224,9 @@ print('\n'.join(out) if out else '(no messages in window)')" > "$INPUTS/buzz-$CH
   echo "  buzz dumps: $(ls "$INPUTS" | wc -l | tr -d ' ') channels"
 else
   for CH in $CHANNELS; do echo "(dryrun placeholder)" > "$INPUTS/buzz-$CH.txt"; done
+fi
+if [ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" != "1" ]; then
+  echo "  buzz dumps: disabled (ops/config/integrations.env) — placeholders only"
 fi
 
 K=$(grep '^TWENTY_API_KEY=' "$WS_DIR/.env" | cut -d= -f2 || true)
@@ -317,7 +312,7 @@ _compose_prompt
 
 OUT_FILE="$RESEARCH/${TODAY}-chief-of-staff.md"
 # Resource-aware hermes invocation: 2700s hard stop + worker self-budget + one
-# retry on gateway blip. Profile: chief-of-staff (primary ternary-bonsai-2-27b:q2_0).
+# retry on gateway blip. Profile: chief-of-staff (primary local).
 RUN_BUDGET="${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 ))}"
 [ "$RUN_BUDGET" -le 0 ] 2>/dev/null && RUN_BUDGET=$TIMEOUT_SECS
 REAP="$OPS_DIR/bin/worker-reaper.sh"
@@ -448,7 +443,7 @@ mkdir -p "$OBSIDIAN_DIR"
 cp "$OUT_FILE" "$OBSIDIAN_DIR/${TODAY}-morning-brief.md" 2>/dev/null && echo "  obsidian: Intelligence/Morning-Brief/${TODAY}-morning-brief.md" || echo "  WARN obsidian copy failed"
 
 POSTED=""
-if [ "${DRYRUN:-0}" != "1" ]; then
+if [ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" = "1" ]; then
   source "$OPS_DIR/secrets/agent-keys.env"
   export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-http://localhost:3010}"
   if [ "${BUZZ_POST_DIGESTS:-1}" = "1" ]; then
@@ -482,7 +477,7 @@ fi
 
 # ─── PHASE 5: PROPOSE (parse + post proposals) ───────────────────────────────
 echo "--- [$AGENT] phase 5: proposals ---"
-if [ "${DRYRUN:-0}" != "1" ]; then
+if [ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" = "1" ]; then
   ACH=$(BUZZ_PRIVATE_KEY="${KEY_chief_of_staff:-}" buzz channels list 2>/dev/null \
     | python3 -c "import json,sys
 try:

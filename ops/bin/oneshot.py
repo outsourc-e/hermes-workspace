@@ -56,7 +56,7 @@ def env_file(path: Path) -> dict:
 
 
 MODEL_ENV = env_file(OPS_DIR / "config" / "model.env")
-DEFAULT_MODEL = MODEL_ENV.get("PRIMARY_MODEL_ID", "ternary-bonsai-2-27b:q2_0")
+DEFAULT_MODEL = MODEL_ENV.get("PRIMARY_MODEL_ID", "local")
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 KEEP_ALIVE = os.environ.get("FLEET_KEEP_ALIVE", "30m")
 

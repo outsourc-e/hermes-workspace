@@ -159,111 +159,53 @@ else
   t "G12 product-intel DRYRUN skips the gate (hermetic tests unaffected)" FAIL "gate consulted under DRYRUN"
 fi
 
-# ------------------------------------------------- G13–G15 B4 day catch-up
-# Reset the board, then drive the runner in CATCHUP=1 mode: night window
-# refused, oldest stale ready card adopted+completed through the same gate,
-# and no-op when nothing stale exists.
-sqlite3 "$TMPKB" "insert into tasks (id,title,body,assignee,status,priority,created_by,created_at,started_at,completed_at,workspace_kind,workspace_path) values
- ('t_catcha0','night-run: competitor-scout 2026-10-24','stale','competitor-scout','ready',0,'pre-night-check',1792830000,0,0,'scratch','/tmp/w'),
- ('t_catchb1','night-run: competitor-scout 2026-10-30','stale2','competitor-scout','ready',0,'pre-night-check',1793395200,0,0,'scratch','/tmp/w'),
- ('t_catchc2','night-run: competitor-scout $(date +%F)','today','competitor-scout','ready',0,'pre-night-check',strftime('%s','now'),0,0,'scratch','/tmp/w');"
+# ------------------------------------------------- G13–G16 night-only window
+# 2026-12-08: the B4 day catch-up (09-17) and the staleness catch-up are gone.
+# All runners share ops/config/window.env via ops/bin/night-window.sh: [START, END).
+. "$OPS_DIR/ops/bin/night-window.sh"
 
-# G13: CATCHUP in night hours -> refused, nothing claimed
-: > "$TMPLOG"
-NOW_HOUR=2 CATCHUP=1 GATE_HEALTH_JSON="$FIX/open-clean.json" \
-HERMES_KANBAN_DB="$TMPKB" timebox 45 bash "$RUNNER" competitor-scout; rc=$?
-if [ "$rc" = "5" ] && ! sqlite3 "$TMPKB" "select 1 from tasks where status='running';" 2>/dev/null | grep -q 1; then
-  t "G13 catch-up refused outside day window (rc=5)" PASS "no claim in night window"
+# G13: the window itself, boundaries included (END is exclusive).
+ok=1
+in_night_window 0  || ok=0
+in_night_window 6  || ok=0
+in_night_window 23 && ok=0
+in_night_window 7  && ok=0
+in_night_window 12 && ok=0
+if [ "$ok" = 1 ] && [ "$NIGHT_START_HOUR" = 0 ] && [ "$NIGHT_END_HOUR" = 7 ]; then
+  t "G13 night window is [0,7) from window.env" PASS "0 and 6 in; 7/12/23 out"
 else
-  t "G13 catch-up refused outside day window (rc=5)" FAIL "rc=$rc: $(runlog)"
+  t "G13 night window is [0,7) from window.env" FAIL "start=$NIGHT_START_HOUR end=$NIGHT_END_HOUR"
 fi
 
-# G14: CATCHUP at midday, open gate -> adopts the OLDEST stale card, completes it
-: > "$TMPLOG"
-NOW_HOUR=12 CATCHUP=1 GATE_HEALTH_JSON="$FIX/open-clean.json" \
-HERMES_KANBAN_DB="$TMPKB" HERMES_BIN="$MOCKDIR/hermes" RESEARCH_DIR="$RESEARCH_DIR" timebox 45 bash "$RUNNER" competitor-scout; rc=$?
-done_c=$(sqlite3 "$TMPKB" "select id from tasks where status='done' and id in ('t_catcha0','t_catchb1','t_catchc2');" 2>/dev/null | tr -d '\n')
-ready_b=$(sqlite3 "$TMPKB" "select status from tasks where id='t_catchb1';" 2>/dev/null)
-if [ "$rc" = "0" ] && [ "$done_c" = "t_catcha0" ] && [ "$ready_b" = "ready" ]; then
-  t "G14 catch-up adopts OLDEST stale card through gate + completes it" PASS "done=$done_c, newer stale still ready"
-else
-  t "G14 catch-up adopts OLDEST stale card through gate + completes it" FAIL "rc=$rc done=$done_c catchb1=$ready_b: $(runlog)"
-fi
-
-# G15: CATCHUP with only today's card -> quiet no-op, zero claims
-# (clean slate: remove ALL competitor-scout cards incl. the ones G14 consumed,
-# keep a single card whose title is today's date = "nothing stale")
-sqlite3 "$TMPKB" "delete from tasks where assignee='competitor-scout'; insert into tasks (id,title,body,assignee,status,priority,created_by,created_at,started_at,completed_at,workspace_kind,workspace_path) values ('t_today0','night-run: competitor-scout $(date +%F)','today','competitor-scout','ready',0,'pre-night-check',strftime('%s','now'),0,0,'scratch','/tmp/w');"
+# G14: the runner refuses at midday even with CATCHUP=1 — the day path cannot
+# be reopened by an env var — and refuses before claiming a card.
 : > "$TMPLOG"
 NOW_HOUR=12 CATCHUP=1 GATE_HEALTH_JSON="$FIX/open-clean.json" \
-HERMES_KANBAN_DB="$TMPKB" timebox 45 bash "$RUNNER" competitor-scout; rc=$?
-claimed=$(sqlite3 "$TMPKB" "select count(*) from tasks where status='running';" 2>/dev/null | tr -d '\n')
-noop=$(grep -c 'nothing to do' "$TMPLOG")
-if [ "$rc" = "0" ] && [ "${claimed:-0}" = "0" ] && [ "${noop:-0}" -ge 1 ]; then
-  t "G15 catch-up no-ops (no stale cards) without model spend" PASS "quiet no-op, claimed=$claimed"
+HERMES_KANBAN_DB="$TMPKB" HERMES_BIN="$MOCKDIR/hermes" timebox 45 bash "$RUNNER" competitor-scout; rc=$?
+if [ "$rc" = "5" ] && grep -q 'outside night window' "$TMPLOG" && ! sqlite3 "$TMPKB" "select 1 from tasks where status='running';" 2>/dev/null | grep -q 1; then
+  t "G14 CATCHUP=1 cannot open a day window (rc=5, no claim)" PASS "refused at hour=12"
 else
-  t "G15 catch-up no-ops (no stale cards) without model spend" FAIL "rc=$rc claimed=$claimed noop=$noop: $(runlog)"
+  t "G14 CATCHUP=1 cannot open a day window (rc=5, no claim)" FAIL "rc=$rc: $(runlog)"
 fi
 
-# ------------------------------------------------- G16–G18 product-intel catch-up
-# Same CATCHUP=1 contract as G13–G15, driven through run-product-intel.sh's own
-# window/lock/claim/validation chain. Hermetic knobs: STATE_DIR (lock + cadence
-# state — product-intel reads STATE_DIR, not RUN_DIR_OVERRIDE), TARGETS_CFG,
-# KB_DIR/RESEARCH_DIR, HERMES_BIN mock producing a valid LIGHT delta,
-# BUZZ_POST_DIGESTS=0, temp board. The happy path fires one real macOS
-# notification (osascript is unconditional outside DRYRUN) — cosmetic, and
-# notify-slack no-ops because no Slack webhook/token exists in the test env.
-cat > "$MOCKDIR/hermes-pintel" <<'MOCK'
-#!/bin/sh
-printf '## Product Intel Delta — %s\n### Changes\n- mock catch-up delta ok\n' "$(date +%F)"
-MOCK
-chmod +x "$MOCKDIR/hermes-pintel"
-printf 'ExampleCorp | https://example.com\n' > "$RUN_DIR_EXPORT/product-intel-targets.txt"
-YDAY=$(date -v-1d +%F)
-printf '{"last_light":"%s","last_deep":"%s"}\n' "$YDAY" "$YDAY" > "$RUN_DIR_EXPORT/product-intel-state.json"
-sqlite3 "$TMPKB" "insert into tasks (id,title,body,assignee,status,priority,created_by,created_at,started_at,completed_at,workspace_kind,workspace_path) values
- ('t_pi_a0','night-run: product-intel 2026-10-24','stale','product-intel','ready',0,'pre-night-check',1792830000,0,0,'scratch','/tmp/w'),
- ('t_pi_b1','night-run: product-intel 2026-10-30','stale2','product-intel','ready',0,'pre-night-check',1793395200,0,0,'scratch','/tmp/w'),
- ('t_pi_c2','night-run: product-intel $(date +%F)','today','product-intel','ready',0,'pre-night-check',strftime('%s','now'),0,0,'scratch','/tmp/w');"
-
-# G16: CATCHUP at night hour -> refused before lock/claim, nothing adopted
-: > "$TMPLOG"
-NOW_HOUR=2 CATCHUP=1 BUZZ_POST_DIGESTS=0 GATE_HEALTH_JSON="$FIX/open-clean.json" \
-HERMES_KANBAN_DB="$TMPKB" STATE_DIR="$RUN_DIR_EXPORT" timebox 45 bash "$PINTEL"; rc=$?
-if [ "$rc" = "5" ] && ! sqlite3 "$TMPKB" "select 1 from tasks where status='running';" 2>/dev/null | grep -q 1; then
-  t "G16 product-intel catch-up refused outside day window (rc=5)" PASS "no claim in night window"
-else
-  t "G16 product-intel catch-up refused outside day window (rc=5)" FAIL "rc=$rc: $(runlog)"
-fi
-
-# G17: CATCHUP at midday, open gate -> adopts the OLDEST stale card, completes
-# it through the LIGHT cycle, and leaves the cadence state file untouched.
-: > "$TMPLOG"
-NOW_HOUR=12 CATCHUP=1 BUZZ_POST_DIGESTS=0 GATE_HEALTH_JSON="$FIX/open-clean.json" \
-HERMES_KANBAN_DB="$TMPKB" STATE_DIR="$RUN_DIR_EXPORT" \
-TARGETS_CFG="$RUN_DIR_EXPORT/product-intel-targets.txt" \
-RESEARCH_DIR="$RESEARCH_DIR" KB_DIR="$RESEARCH_DIR/kb" \
-HERMES_BIN="$MOCKDIR/hermes-pintel" timebox 60 bash "$PINTEL"; rc=$?
-done_pi=$(sqlite3 "$TMPKB" "select id from tasks where status='done' and id in ('t_pi_a0','t_pi_b1','t_pi_c2');" 2>/dev/null | tr -d '\n')
-ready_pi=$(sqlite3 "$TMPKB" "select status from tasks where id='t_pi_b1';" 2>/dev/null)
-state_light=$(python3 -c "import json;print(json.load(open('$RUN_DIR_EXPORT/product-intel-state.json'))['last_light'])" 2>/dev/null)
-if [ "$rc" = "0" ] && [ "$done_pi" = "t_pi_a0" ] && [ "$ready_pi" = "ready" ] && [ "$state_light" = "$YDAY" ]; then
-  t "G17 product-intel catch-up adopts OLDEST card, cadence state untouched" PASS "done=$done_pi · newer stale still ready · last_light=$state_light (pre-seeded)"
-else
-  t "G17 product-intel catch-up adopts OLDEST card, cadence state untouched" FAIL "rc=$rc done=$done_pi catchb=$ready_pi last_light=$state_light: $(runlog)"
-fi
-
-# G18: CATCHUP with only today's card -> quiet no-op, zero claims
-sqlite3 "$TMPKB" "delete from tasks where assignee='product-intel'; insert into tasks (id,title,body,assignee,status,priority,created_by,created_at,started_at,completed_at,workspace_kind,workspace_path) values ('t_pi_today','night-run: product-intel $(date +%F)','today','product-intel','ready',0,'pre-night-check',strftime('%s','now'),0,0,'scratch','/tmp/w');"
+# G15: product-intel refuses at midday with the same contract.
 : > "$TMPLOG"
 NOW_HOUR=12 CATCHUP=1 BUZZ_POST_DIGESTS=0 GATE_HEALTH_JSON="$FIX/open-clean.json" \
 HERMES_KANBAN_DB="$TMPKB" STATE_DIR="$RUN_DIR_EXPORT" timebox 45 bash "$PINTEL"; rc=$?
-claimed=$(sqlite3 "$TMPKB" "select count(*) from tasks where status='running';" 2>/dev/null | tr -d '\n')
-noop=$(grep -c 'nothing to do' "$TMPLOG")
-if [ "$rc" = "0" ] && [ "${claimed:-0}" = "0" ] && [ "${noop:-0}" -ge 1 ]; then
-  t "G18 product-intel catch-up no-ops (no stale cards) without model spend" PASS "quiet no-op, claimed=$claimed"
+if [ "$rc" = "5" ] && grep -q 'outside night window' "$TMPLOG"; then
+  t "G15 product-intel refuses at midday (rc=5)" PASS "refused at hour=12"
 else
-  t "G18 product-intel catch-up no-ops (no stale cards) without model spend" FAIL "rc=$rc claimed=$claimed noop=$noop: $(runlog)"
+  t "G15 product-intel refuses at midday (rc=5)" FAIL "rc=$rc: $(runlog)"
+fi
+
+# G16: the timeout cap leaves an explicit override alone (FORCE=1 = manual run).
+FORCE_SAVED="${FORCE:-}"; FORCE=1
+CAP=$(night_cap_timeout 2700)
+FORCE="$FORCE_SAVED"
+if [ "$CAP" = 2700 ]; then
+  t "G16 night_cap_timeout honours FORCE=1" PASS "2700 unchanged"
+else
+  t "G16 night_cap_timeout honours FORCE=1" FAIL "cap=$CAP"
 fi
 
 echo

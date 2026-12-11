@@ -15,6 +15,16 @@
 set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
+# opt-in: buzz disabled → clean exit, no tick noise (docs/ops/integrations.md).
+# An explicit ENABLE_BUZZ in the env wins over the config file so the hermetic
+# battery (test-buzz-kanban.sh) can force the enabled path.
+_BUZZ="${ENABLE_BUZZ:-}"
+[ -f "$OPS_DIR/config/integrations.env" ] && source "$OPS_DIR/config/integrations.env"
+[ -n "$_BUZZ" ] && ENABLE_BUZZ="$_BUZZ"
+if [ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" != "1" ]; then
+  echo "buzz-kanban-sync: disabled (ops/config/integrations.env) — skipped"
+  exit 0
+fi
 SECRETS="$OPS_DIR/secrets/agent-keys.env"
 [ -f "$SECRETS" ] || { echo "FAIL agent keys missing"; exit 1; }
 source "$SECRETS"

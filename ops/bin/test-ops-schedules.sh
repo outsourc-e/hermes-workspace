@@ -114,17 +114,19 @@ fi
 # exact launchd times so a future edit cannot silently reintroduce collisions.
 t_start "OS09 launchd night timetable is pinned and non-overlapping"
 declare -a EXPECT=(
+  "com.ops.night-power:1:35"
   "com.ops.pre-night-check:1:40"
   "com.ops.agent-competitor-scout:1:50"
   "com.ops.agent-customer-watcher:2:35"
   "com.ops.agent-product-intel:3:20"
   "com.ops.agent-partner-radar:4:5"
   "com.ops.agent-chief-of-staff:5:15"
-  "com.ops.fleet-health-monitor:6:15"
-  "com.ops.post-night-check:6:45"
-  "com.ops.day-catchup:14:15"
-  "com.ops.night-power:1:35"
-  "com.ops.day-power:14:10"
+  "com.ops.fleet-health-monitor:6:5"
+  "com.ops.kanban-reconcile:6:20"
+  "com.ops.post-night-check:6:35"
+  "com.ops.kanban-triage:6:40"
+  "com.ops.model-hygiene:6:25"
+  "com.ops.cache-purge:6:50"
 )
 drift=""
 for e in "${EXPECT[@]}"; do
@@ -192,6 +194,22 @@ else
     *)       t_fail "dispatcher claims: $allow — the gateway will spawn a second session per night-run card; set kanban.dispatch_profiles: [] in ~/.hermes/config.yaml" ;;
   esac
 fi
+
+# ── OS13 every scheduled ops job runs inside the night window (2026-12-08) ──
+# Night-only policy: NIGHT_START_HOUR..NIGHT_END_HOUR from ops/config/window.env.
+# Interval-based watchdogs (cron-health, ollama-env) are exempt by design.
+t_start "OS13 no scheduled ops job starts outside the night window"
+. "$WS_DIR/ops/bin/night-window.sh"
+out=""
+for p in "$LAUNCHD"/com.ops.*.plist; do
+  lbl=$(basename "$p" .plist)
+  h=$(/usr/libexec/PlistBuddy -c "Print :StartCalendarInterval:Hour" "$p" 2>/dev/null) || continue
+  in_night_window "$h" || out="$out $lbl:${h}h"
+done
+for lbl in com.ops.day-catchup com.ops.day-power; do
+  [ -f "$INST/$lbl.plist" ] && out="$out $lbl:still-installed"
+done
+[ -z "$out" ] && t_pass || t_fail "outside window or not retired:$out"
 
 echo
 echo "== ops-schedules battery: $PASS passed, $FAIL failed =="

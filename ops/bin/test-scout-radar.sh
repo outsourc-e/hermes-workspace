@@ -152,7 +152,7 @@ fi
 t_start "SR12 preflight warns but runs when model endpoint down"
 # model.env is the single source of truth (unconditional assignments win over
 # env), so point the hermetic copy at a dead endpoint for this test
-printf 'PRIMARY_MODEL_ID=ternary-bonsai-2-27b:q2_0\nPRIMARY_BASE_URL=http://127.0.0.1:9/v1\nFALLBACK_MODEL_ID=ternary-bonsai-2-27b:q2_0\nFALLBACK_BASE_URL=http://127.0.0.1:9/v1\n' > "$FIX/ws/ops/config/model.env"
+printf 'PRIMARY_MODEL_ID=local\nPRIMARY_BASE_URL=http://127.0.0.1:9/v1\nFALLBACK_MODEL_ID=local\nFALLBACK_BASE_URL=http://127.0.0.1:9/v1\n' > "$FIX/ws/ops/config/model.env"
 out=$(run_sr sr12 competitor-scout 2>&1); rc=$?
 cp "$WS_REAL/ops/config/model.env" "$FIX/ws/ops/config/model.env"
 if [ $rc -eq 0 ] && echo "$out" | grep -q "neither primary nor fallback serving"; then

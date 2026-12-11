@@ -18,7 +18,9 @@ import json
 import time
 from aiohttp import web, ClientSession, ClientTimeout
 
-MODEL = "ternary-bonsai-2-27b:q2_0"
+# Stable Ollama alias. The underlying model is swapped with
+# `ollama create local -f ~/Modelfiles/local`; this id never changes.
+MODEL = "local"
 LANES = [
     {"url": "http://127.0.0.1:11434", "name": "upstream-app", "inflight": 0, "down_until": 0.0},
 ]

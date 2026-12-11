@@ -60,7 +60,9 @@ OWNER="f4e3cc091edcadf4ac0e5a36e1d996f643f7d4c9a1993daeed59977d8326687f"
 
 sync_run() { # sync_run <state-tag> [KEY=val ...]
   local tag="$1"; shift
-  env PATH="$MOCKDIR:$PATH" BUZZ_RELAY_URL="ws://localhost:3010" \
+  # ENABLE_BUZZ=1 forces the opt-in gate open (an explicit env var wins over
+  # ops/config/integrations.env) so the battery keeps exercising the engine.
+  env PATH="$MOCKDIR:$PATH" BUZZ_RELAY_URL="ws://localhost:3010" ENABLE_BUZZ=1 \
     MOCK_BUZZ_LOG="$FIXDIR/buzz-$tag.log" MOCK_BUZZ_FIX="$BUZFIX" \
     STATE_DIR="$FIXDIR/state-$tag" HERMES_KANBAN_DB="$TDB" \
     "$@" "$BIN/buzz-kanban-sync.sh" 2>&1
@@ -258,6 +260,15 @@ out=$(PATH="$MOCKDIR:$PATH" BUZZ_RELAY_URL="http://127.0.0.1:1" MOCK_BUZZ_DOWN=1
   MOCK_BUZZ_LOG="$FIXDIR/buzz-ts07.log" MOCK_BUZZ_FIX="$BUZFIX" STATE_DIR="$FIXDIR/state-ts07" \
   HERMES_KANBAN_DB="$TDB" DRYRUN=1 "$BIN/buzz-kanban-sync.sh" 2>&1); rc=$?
 [ $rc -eq 0 ] && t_pass || t_fail "rc=$rc out=$out"
+
+t_start "TS08 opt-in gate: ENABLE_BUZZ=0 → one 'disabled' line, rc 0, no mutation"
+mk_db "$TDB"
+G8=$(krun create --agent watchdog --title "night-run: watchdog $(date +%F)" --spec g8)
+out=$(PATH="$MOCKDIR:$PATH" MOCK_BUZZ_FIX="$BUZFIX" STATE_DIR="$FIXDIR/state-ts08" \
+  HERMES_KANBAN_DB="$TDB" ENABLE_BUZZ=0 "$BIN/buzz-kanban-sync.sh" 2>&1); rc=$?
+[ $rc -eq 0 ] && echo "$out" | grep -q "buzz-kanban-sync: disabled" \
+  && [ "$(field "$G8" status)" = queued ] && t_pass \
+  || t_fail "rc=$rc out=$out status=$(field "$G8" status)"
 
 # ══════════════════════ TN — regression ══════════════════════
 

@@ -5,16 +5,46 @@ set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 RUN_DIR="$OPS_DIR/run"; mkdir -p "$RUN_DIR"
 # Single source of truth for model routing — locked 2026-10-11
-# Primary: ternary-bonsai-2-27b:q2_0 (Ollama :11434, proxied to :8555) — ops/bin/primary-model-server.sh
+# Primary: the stable alias `local` (Ollama :11434, proxied to :8555) — ops/bin/primary-model-server.sh
 # Fallback: same model (unified fleet) — docs/ops/model-policy.md
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
 fail() { echo "PRE-NIGHT FAIL: $1"; exit 1; }
 
-h=$(date +%H); [ "${FORCE:-0}" = "1" ] || { [ $h -ge 0 ] && [ $h -le 6 ]; } || fail "outside night window (hour=$h)"
+# Night-only (2026-12-08): one shared window, ops/config/window.env.
+. "$OPS_DIR/bin/night-window.sh"
+h=$(date +%H)
+[ "${FORCE:-0}" = "1" ] || in_night_window "$h" || fail "outside night window (hour=$h, window ${NIGHT_START_HOUR}-${NIGHT_END_HOUR})"
+
+# --- night-only policy: no scheduled job may start outside the window ---
+# Drift, not intent, is what broke this before: the 14:15 day-catchup and the
+# 12:05 KRITIS runs kept spending model time while the Mac was in use. Assert the
+# schedule every night instead of trusting it to stay put.
+echo "[0a1/7] night-only schedule guard"
+OFF=$(hermes cron list 2>/dev/null | awk -v s="$NIGHT_START_HOUR" -v e="$NIGHT_END_HOUR" '
+  /^    Name:/     { name=$0; sub(/^    Name: +/, "", name) }
+  /^    Schedule:/ { sc=$0; sub(/^    Schedule: +/, "", sc);
+                    n=split(sc, f, " ");
+                    if (n != 5) { print name " (interval: " sc ")"; next }
+                    m=split(f[2], hs, ",");
+                    for (i = 1; i <= m; i++) { hh = hs[i] + 0; if (hh < s || hh >= e) print name " " sc } }')
+[ -n "$OFF" ] && fail "cron job outside ${NIGHT_START_HOUR}-${NIGHT_END_HOUR}: $OFF"
+echo "  cron jobs inside the window: $(hermes cron list 2>/dev/null | grep -c '^    Schedule:')"
+
+ALLOW=$(hermes kanban diagnostics 2>/dev/null | sed -n 's/^kanban\.dispatch_profiles: //p' | head -1)
+case "$ALLOW" in
+  none*) echo "  kanban dispatcher fail-closed (claims no cards)" ;;
+  *)     fail "kanban dispatcher is not fail-closed (got: ${ALLOW:-no output}) — it would spawn workers any hour" ;;
+esac
+
+# --- model routing audit: every routed model name must exist in ollama list ---
+# Owner decision 2026-12-08. Same script closes cron-gate.sh, so a dead model
+# name stops the agents even if this block is somehow skipped.
+echo "[0a2/7] model reference audit"
+"$OPS_DIR/bin/model-ref-audit.sh" || fail "model routing audit failed (see lines above)"
 
 # --- gate snapshot: refresh it here, not "whenever launchd feels like it" ---
 # cron-gate.sh fails closed when ops/run/cron-health/last-24h-health.json is

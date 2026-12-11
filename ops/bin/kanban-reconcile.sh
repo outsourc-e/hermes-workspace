@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # kanban-reconcile.sh — auto-block stale `running` cards left by crashes/timeouts.
-# Runs at 06:40 daily and on-demand before fleet-health digest.
+# Runs at 06:20 daily and on-demand before fleet-health digest.
 # Grace period 45 min = 40 min watchdog (now 45 min) + 5 min grace for slow-model overrun.
 set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"

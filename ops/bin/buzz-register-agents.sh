@@ -18,6 +18,7 @@ WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
 SECRETS="$OPS_DIR/secrets/agent-keys.env"
 [ -f "$SECRETS" ] || { echo "FAIL agent keys missing"; exit 1; }
 source "$SECRETS"
+[ -f "$OPS_DIR/config/buzz.env" ] && source "$OPS_DIR/config/buzz.env"
 export BUZZ_RELAY_URL="${BUZZ_RELAY_URL:-http://localhost:3010}"
 ORCH_KEY="$KEY_orchestrator"
 

@@ -97,10 +97,10 @@ fi
 if [ -n "$KEY" ]; then
   R=$(curl -s --max-time 120 -w '\n%{http_code}' -X POST "$GATEWAY_URL/v1/chat/completions" \
        -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-       -d '{"model":"ternary-bonsai-2-27b:q2_0","messages":[{"role":"user","content":"reply with the single word: ready"}],"max_tokens":16}')
+       -d '{"model":"local","messages":[{"role":"user","content":"reply with the single word: ready"}],"max_tokens":16}')
   CODE=$(printf '%s' "$R" | tail -1); BODY=$(printf '%s' "$R" | head -1)
   if [ "$CODE" = 200 ] && printf '%s' "$BODY" | grep -q '"finish_reason"'; then
-    t "T03 completion round-trip" PASS "HTTP 200, finish=stop, model=ternary-bonsai-2-27b:q2_0"
+    t "T03 completion round-trip" PASS "HTTP 200, finish=stop, model=local"
   else
     t "T03 completion round-trip" FAIL "HTTP $CODE — llama-server cold-fitting or backend down ($BODY)"
   fi
@@ -128,16 +128,16 @@ except Exception as e:
 PYEOF
 )
 case "$POL" in
-  "ternary-bonsai-2-27b:q2_0|ternary-bonsai-2-27b:q2_0") t "T06 config model policy (primary+fallback)" PASS "default=FALLBACK=ternary-bonsai-2-27b:q2_0" ;;
+  "local|gemma4:12b") t "T06 config model policy (primary+fallback)" PASS "default=local fallback=gemma4:12b" ;;
   parse-error*) t "T06 config model policy (primary+fallback)" FAIL "$POL" ;;
-  *) t "T06 config model policy (primary+fallback)" FAIL "got '$POL' — policy requires ternary-bonsai-2-27b:q2_0" ;;
+  *) t "T06 config model policy (primary+fallback)" FAIL "got '$POL' — policy requires local|gemma4:12b" ;;
 esac
 
 PIN=$(python3 -c "
 import json
 j=json.load(open('$HERMES_HOME/cron/jobs.json'))
 jobs=j if isinstance(j,list) else j.get('jobs',[])
-bad=[x['name'] for x in jobs if (x.get('model') or 'ternary-bonsai-2-27b:q2_0') != 'ternary-bonsai-2-27b:q2_0']
+bad=[x['name'] for x in jobs if (x.get('model') or 'local') != 'local']
 print(','.join(bad) if bad else 'ok')" 2>/dev/null)
 [ "$PIN" = ok ] && t "T07 cron job model pins all local" PASS "no foreign pins" \
                || t "T07 cron job model pins all local" WARN "pinned off-policy: $PIN (known issue, un-pin pending approval)"

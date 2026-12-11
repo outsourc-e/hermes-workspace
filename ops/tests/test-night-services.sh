@@ -66,11 +66,11 @@ if launchctl list 2>/dev/null | grep -q "com.hermes.workspace"; then
 else ok "stale com.hermes.workspace unloaded"; fi
 
 # ── 3. Models (:8555 proxy + :11434) ──────────────────────────────────────
-if curl -sf -m5 http://127.0.0.1:11434/api/tags 2>/dev/null | grep -q "ternary-bonsai"; then
-  ok "ollama :11434 serves ternary-bonsai-2-27b:q2_0"
-else bad "ollama :11434 serves ternary-bonsai-2-27b:q2_0" "ollama serve down?"; fi
+if curl -sf -m5 http://127.0.0.1:11434/api/tags 2>/dev/null | grep -q '"local'; then
+  ok "ollama :11434 serves local:latest"
+else bad "ollama :11434 serves local:latest" "ollama serve down?"; fi
 
-if curl -sf -m10 http://127.0.0.1:8555/v1/models 2>/dev/null | grep -q "ternary-bonsai"; then
+if curl -sf -m10 http://127.0.0.1:8555/v1/models 2>/dev/null | grep -q '"local"'; then
   ok "gemma proxy :8555/v1/models"
 else bad "gemma proxy :8555/v1/models" "bash ops/bin/gemma-server.sh start"; fi
 
@@ -116,9 +116,12 @@ if ls "$OPS_DIR/backups/twenty"/$TODAY_F >/dev/null 2>&1; then
 else bad "twenty backup dump for today" "bash ops/bin/twenty-backup.sh"; fi
 
 # ── 5. Buzz relay ─────────────────────────────────────────────────────────
-if nc -z 127.0.0.1 3010 2>/dev/null; then
-  ok "buzz relay :3010 open"
-else bad "buzz relay :3010 open" "docker down or relay crashed — check ops/run/buzz-relay.log"; fi
+# Hosted community relay (local :3010 relay was decommissioned 2026-11-30)
+[ -f "$OPS_DIR/config/buzz.env" ] && source "$OPS_DIR/config/buzz.env"
+if [ -n "${BUZZ_RELAY_URL:-}" ] && command -v buzz >/dev/null 2>&1 \
+   && timeout 25 buzz channels list --relay "$BUZZ_RELAY_URL" >/dev/null 2>&1; then
+  ok "buzz relay reachable ($BUZZ_RELAY_URL)"
+else bad "buzz relay reachable" "CLI unpaired or relay unreachable — check 'buzz auth desktop list'"; fi
 
 if grep -q "buzz-relay TCP listening" "$OPS_DIR/run/buzz-relay.log" 2>/dev/null; then
   ok "buzz relay log shows TCP listening"

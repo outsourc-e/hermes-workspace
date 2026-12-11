@@ -4,6 +4,8 @@
 set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$OPS_DIR/config/net.env" 2>/dev/null || true
+# Model ids are needed by the summary lines below, so load them before use.
+source "$OPS_DIR/config/model.env" 2>/dev/null || true
 GW="${HERMES_GW_URL:-http://127.0.0.1:8642}"
 
 echo "== $(date '+%F %T') =="
@@ -17,7 +19,7 @@ chk "twenty staging (:3100)"     "curl -sf -m 4 http://127.0.0.1:3100"
 # ~2026-09-01 and are not part of nightly ops (post-night doesn't check them).
 # Start them with your staging compose project if needed; otherwise ignore DOWN.
 chk "buzz relay     (:3010)"     "nc -z 127.0.0.1 3010"
-chk "primary model (:8555)"    "$OPS_DIR/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0"
+chk "primary model (:8555)"    "$OPS_DIR/bin/model-check.sh ${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1} ${PRIMARY_MODEL_ID:-local}"
 
 echo "-- tailnet / api_server (OPTIONAL — see docs/tailscale-optional.md) --"
 if [ "${TAILNET_OPTIONAL:-0}" = "1" ]; then
@@ -46,9 +48,9 @@ done
 echo "-- primary model (Ollama fleet) --"
 if [ -f "$OPS_DIR/config/model.env" ]; then source "$OPS_DIR/config/model.env" 2>/dev/null || true; fi
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 if "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" >/dev/null 2>&1; then
   echo "OK   primary $PRIMARY_MODEL_ID ($PRIMARY_BASE_URL)"
 else
@@ -58,7 +60,7 @@ else
     echo "DOWN primary $PRIMARY_MODEL_ID ($PRIMARY_BASE_URL) + fallback ($FALLBACK_BASE_URL)"
   fi
 fi
-# :8555 is the 24/7 PRIMARY model server (ternary-bonsai-2-27b:q2_0 via Ollama proxy)
+# :8555 is the 24/7 PRIMARY model server (alias `local` via Ollama proxy)
 if ! curl -sf -m 2 http://127.0.0.1:8555/v1/models >/dev/null 2>&1; then
   echo "DOWN model :8555 primary server (run ops/bin/primary-model-server.sh start)"
 fi

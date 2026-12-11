@@ -13,7 +13,7 @@ log() { printf '%s [gateway-launch] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>
 wait_for_model() {
   log "Waiting for model server on :8555..."
   for i in $(seq 1 60); do
-    if curl -sf -m 5 "http://127.0.0.1:8555/v1/models" 2>/dev/null | grep -qi "ternary-bonsai"; then
+    if curl -sf -m 5 "http://127.0.0.1:8555/v1/models" 2>/dev/null | grep -qi '"local"'; then
       log "Model server ready."
       return 0
     fi

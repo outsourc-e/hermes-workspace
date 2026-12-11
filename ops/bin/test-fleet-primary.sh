@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# test-fleet-primary.sh — one-command fleet smoke (ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy)
+# test-fleet-primary.sh — one-command fleet smoke (alias `local` @8555 via Ollama proxy)
 # Verifies the unified model fleet and that each night agent can produce a digest without waiting for 01:00.
 # Safe anytime: uses FORCE=1 + short TIMEOUT_SECS + DRYRUN where destructive; never writes prod.
 # Companion: docs/ops/test-suite.md §J + docs/ops/model-policy.md
 set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
 PASS=0; FAIL=0; SKIP=0
 say() { printf '%s\n' "$*"; }
@@ -57,8 +57,13 @@ say "-- product-intel (test battery mock, no LLM) --"
 if [ -x "$OPS_DIR/bin/test-product-intel.sh" ]; then
   # FORCE must NOT leak into the battery's TP01 window-refusal (it runs the real runner un-mocked)
   if env -u FORCE bash "$OPS_DIR/bin/test-product-intel.sh" 2>&1 | grep -q "PASS TP"; then ok "product-intel test battery (mock) — battery green"; else bad "product-intel test battery" "battery failed — check ops/bin/test-product-intel.sh"; fi
-  # Single lightweight pre-flight check for Gemma wiring
-  if FORCE=1 DRYRUN=1 bash -c 'source ops/config/model.env; ops/bin/model-check.sh $PRIMARY_BASE_URL $PRIMARY_MODEL_ID >/dev/null && ops/bin/model-check.sh $FALLBACK_BASE_URL $FALLBACK_MODEL_ID >/dev/null && echo OK' 2>/dev/null | grep -q OK; then ok "product-intel Gemma wiring (model-check primary+fallback)"; else bad "product-intel Gemma wiring" "model-check failed"; fi
+  # Single lightweight pre-flight check: primary + fallback already sourced at the top.
+  if "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" >/dev/null 2>&1 \
+     && "$OPS_DIR/bin/model-check.sh" "$FALLBACK_BASE_URL" "$FALLBACK_MODEL_ID" >/dev/null 2>&1; then
+    ok "product-intel fleet wiring (model-check primary+fallback)"
+  else
+    bad "product-intel fleet wiring" "model-check failed"
+  fi
 else skip "product-intel test battery" "no battery script"; fi
 
 # --- 4. chief-of-staff (battery only — full run is 40 min) ---
@@ -81,7 +86,7 @@ if [ -f "$HEALTH" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1]
 
 # --- 6. ops-status + kanban board sanity ---
 say "-- ops-status + kanban --"
-if bash "$OPS_DIR/bin/ops-status.sh" 2>&1 | grep -q "OK.*primary"; then ok "ops-status shows OK primary ternary-bonsai-2-27b:q2_0"; else bad "ops-status primary line" "$(bash "$OPS_DIR/bin/ops-status.sh" 2>&1 | grep primary)"; fi
+if bash "$OPS_DIR/bin/ops-status.sh" 2>&1 | grep -q "OK.*primary"; then ok "ops-status shows OK primary"; else bad "ops-status primary line" "$(bash "$OPS_DIR/bin/ops-status.sh" 2>&1 | grep primary)"; fi
 if bash "$OPS_DIR/bin/kanban.sh" list 2>&1 | grep -q "competitor-scout"; then ok "kanban board reachable (hermes DB)"; else skip "kanban board" "kanban db missing — acceptable on fresh clone"; fi
 
 # --- summary ---

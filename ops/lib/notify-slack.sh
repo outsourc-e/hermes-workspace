@@ -19,6 +19,17 @@ FILE="${1:-}"; TITLE_HINT="${2:-}"
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
 
+# opt-in: slack disabled → one calm line and out (docs/ops/integrations.md).
+# An explicit ENABLE_SLACK in the env wins over the config file so the
+# hermetic battery (test-slack-hermes.sh) can force the enabled path.
+_SLACK="${ENABLE_SLACK:-}"
+[ -f "$OPS_DIR/config/integrations.env" ] && source "$OPS_DIR/config/integrations.env"
+[ -n "$_SLACK" ] && ENABLE_SLACK="$_SLACK"
+if [ "${ENABLE_SLACK:-0}" != "1" ] && [ "${DRYRUN:-0}" != "1" ]; then
+  echo "slack: disabled (ops/config/integrations.env) — not posted"
+  exit 0
+fi
+
 # Load secrets in precedence: slack.env → config/slack.env → .env (do not override already-exported env)
 [ -f "$OPS_DIR/secrets/slack.env" ] && source "$OPS_DIR/secrets/slack.env" 2>/dev/null || true
 [ -f "$OPS_DIR/config/slack.env" ] && source "$OPS_DIR/config/slack.env" 2>/dev/null || true

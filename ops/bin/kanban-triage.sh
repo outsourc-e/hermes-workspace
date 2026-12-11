@@ -36,9 +36,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-python3 - "$DB" "$DAYS" "$EXECUTE" "$KB" <<'PYEOF'
-import sqlite3, subprocess, sys
-db, days, execute, kb = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "1", sys.argv[4]
+python3 - "$DB" "$DAYS" "$EXECUTE" "$KB" "$OPS_DIR/run/skip-ledger.jsonl" <<'PYEOF'
+import json, platform, sqlite3, subprocess, sys, time
+db, days, execute, kb, ledger = sys.argv[1], int(sys.argv[2]), sys.argv[3] == "1", sys.argv[4], sys.argv[5]
+ts = time.strftime("%Y-%m-%dT%H:%M:%S")
+host = platform.node().split(".")[0]
+def audit(kind, job, rc, reason, artifacts):
+    with open(ledger, "a") as fh:
+        fh.write(json.dumps({"ts": ts, "kind": kind, "job": job, "rc": str(rc),
+                             "reason": reason, "artifacts": artifacts, "host": host}) + "\n")
 con = sqlite3.connect(db)
 cutoff = __import__("time").time() - days * 86400
 rows = con.execute(
@@ -46,7 +52,7 @@ rows = con.execute(
     "from tasks where status in ('ready','queued') and created_at < ? "
     "and (created_by like 'run-%' or created_by in ('pre-night-check','setup')) "
     "order by created_at", (cutoff,)).fetchall()
-print(f"kanban-triage: {len(rows)} stale automated card(s) older than {days}d in ready/queued")
+print(f"[{ts}] kanban-triage: {len(rows)} stale automated card(s) older than {days}d in ready/queued")
 per_agent = {}
 for _, assignee, _, _, _ in rows:
     per_agent[assignee or "(none)"] = per_agent.get(assignee or "(none)", 0) + 1
@@ -64,6 +70,7 @@ REASON = ("auto-triage: aged-out automated card (nightly creation, no day-time c
           "sticky needs_input block, exit via explicit kanban unblock only; "
           "see remediation-2026-11-04 B2 + the 2026-11-06 reversion note")
 blocked = 0
+deleted = 0
 skipped = []
 for cid, assignee, status, created_by, created in rows:
     if status == "running":
@@ -75,9 +82,22 @@ for cid, assignee, status, created_by, created in rows:
     if r.returncode == 0:
         blocked += 1
     else:
-        err = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or ""
-        print(f"  !! {cid} {tag} {err}")
+        err = " ".join((r.stderr or r.stdout or "").strip().splitlines()[-1:]) or "unknown"
+        # Root cause (2026-11-30): hermes_cli/kanban_db.block_task only moves
+        # running/ready cards to blocked — a queued (backlog) card is refused
+        # forever ("cannot block t_…", the Nov-13 orphans). Fall back to delete
+        # per the 2026-11-09 backlog guard; audit in the skip-ledger.
+        d = subprocess.run([kb, "delete", cid], capture_output=True, text=True)
+        if d.returncode == 0:
+            deleted += 1
+            tag = "deleted(fallback)"
+            audit("card-deleted", f"triage-fallback:{assignee}", r.returncode,
+                  f"auto-triage: kernel refused sticky block on queued card ({err}) — "
+                  f"deleted per 2026-11-09 backlog guard",
+                  f"card={cid}")
+        else:
+            print(f"  !! {cid} block rc={r.returncode} AND delete rc={d.returncode} ({err})")
     print(f"  {cid} {assignee} ({created_by}, created {created[:10]}) → {tag}")
-print(f"kanban-triage: {blocked} sticky-blocked, {len(skipped)} skipped(running)")
+print(f"[{ts}] kanban-triage: {blocked} sticky-blocked, {deleted} deleted(fallback), {len(skipped)} skipped(running)")
 sys.exit(0)
 PYEOF

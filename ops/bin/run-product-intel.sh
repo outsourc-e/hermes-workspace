@@ -27,14 +27,16 @@ OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Test seam: the batteries point these at hermetic doubles.
 COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
 ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
-# Model routing — locked 2026-10-11 to ternary-bonsai-2-27b:q2_0 (:8555 via Ollama proxy)
+# Model routing — locked 2026-10-11 to local (:8555 via Ollama proxy)
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
 # Load Buzz posting defaults (BUZZ_RELAY_URL, BUZZ_POST_DIGESTS=1).
 [ -f "$OPS_DIR/config/buzz.env" ] && source "$OPS_DIR/config/buzz.env"
+# opt-in integrations (buzz/slack) — see ops/bin/integrations.sh + docs/ops/integrations.md
+[ -f "$OPS_DIR/config/integrations.env" ] && source "$OPS_DIR/config/integrations.env"
 WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
 AGENT="product-intel"
 PROMPT_TPL="$OPS_DIR/agents/$AGENT.md"
@@ -85,18 +87,16 @@ else
 fi
 
 # --- 1. night window ---
+. "$OPS_DIR/bin/night-window.sh"
 h=$(date +%H)
 # NOW_HOUR: hermetic test hook for the window check (test-cron-gate.sh).
 [ -n "${NOW_HOUR:-}" ] && h=$NOW_HOUR
-if [ "${FORCE:-0}" != "1" ]; then
-  if [ "${CATCHUP:-0}" = "1" ]; then
-    # B4 day catch-up: day window only (09-17). Same gate/lock/pre-flight
-    # chain as the nightly runner; quota = 1 stale card per invocation.
-    [ $h -ge 9 ] && [ $h -le 17 ] || { echo "FAIL $AGENT outside day catch-up window (hour=$h)"; exit 5; }
-  else
-    [ $h -ge 0 ] && [ $h -le 6 ] || { echo "FAIL $AGENT outside night window (hour=$h)"; log "refused outside window"; exit 5; }
-  fi
+# Night-only (2026-12-08): the B4 day catch-up window (09-17) is gone.
+if [ "${FORCE:-0}" != "1" ] && ! in_night_window "$h"; then
+  echo "FAIL $AGENT outside night window (hour=$h, window ${NIGHT_START_HOUR}-${NIGHT_END_HOUR})"
+  log "refused outside window"; exit 5
 fi
+TIMEOUT_SECS=$(night_cap_timeout "$TIMEOUT_SECS")
 
 # --- 2. lock ---
 # staleness: if lock > 90 min, assume crashed previous run (slow-model overrun)
@@ -255,6 +255,18 @@ PY
 PROMPT_FILE="$RUN_DIR/$AGENT.prompt"; printf '%s' "$PROMPT" > "$PROMPT_FILE"
 if [ "$NO_MODEL" = "1" ]; then
   kb_done
+  if [ "${CATCHUP:-0}" != "1" ]; then
+    # B7 2026-11-30: stamp cadence state here too — this early exit used to skip
+    # it, so an unchanged board re-triggered the DEEP cycle every single night.
+    python3 - "$STATE_FILE" "$MODE" <<'PY'
+import json,sys,datetime as dt
+p,mode=sys.argv[1],sys.argv[2]; s=json.load(open(p)); today=dt.date.today().isoformat()
+if mode=="DEEP": s["last_deep"]=s["last_light"]=today
+else: s["last_light"]=today
+json.dump(s,open(p,"w"),indent=2)
+PY
+  fi
+  log "pass mode=$MODE no-change file=$OUT_FILE posted="
   echo "PASS $AGENT → $OUT_FILE (no change, 0 model calls)"
   exit 0
 fi
@@ -435,7 +447,7 @@ try:
 except Exception: pass" | head -1
 }
 SECRETS="$OPS_DIR/secrets/agent-keys.env"
-if [ "${DRYRUN:-0}" != "1" ] && [ -f "$SECRETS" ]; then
+if [ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" = "1" ] && [ -f "$SECRETS" ]; then
   source "$SECRETS"
   VKEY="KEY_product_intel"
   if [ "${BUZZ_POST_DIGESTS:-0}" = "1" ]; then

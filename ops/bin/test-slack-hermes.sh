@@ -50,18 +50,14 @@ mkfile() { local f="$FIX/$1"; mkdir -p "$(dirname "$f")"; printf '%s\n' "$2" > "
 t_start "S01 notify-slack.sh exists and is executable"
 [ -x "$NOTIFY" ] && t_pass || t_fail "missing or not executable: $NOTIFY"
 
-# ── S02 skip when no credentials (clean env) ─────────────────────────────────
-t_start "S02 SLACK-SKIP when no credentials"
+# ── S02 opt-in gate: disabled → one calm line; enabled without creds → SLACK-SKIP ─
+t_start "S02 disabled flag skips calmly; enabled without creds SLACK-SKIPs"
 F=$(mkfile "digest.md" "# Fleet Health — 2026-09-07")
 # Isolate: no secrets files, no env vars
-out=$(env -u SLACK_WEBHOOK_URL -u SLACK_HERMES_AGENTS_WEBHOOK_URL -u SLACK_BOT_TOKEN -u SLACK_CHANNEL -u SLACK_HERMES_AGENTS_CHANNEL \
-  OPS_DIR="$WS_DIR/ops" WS_DIR="$WS_DIR" bash -c "
-    export FIX_OPS=\"$FIX/ops-empty\"
-    mkdir -p \"\$FIX_OPS/secrets\" \"\$FIX_OPS/config\"
-    # point script to empty ops dir via symlink trick: override OPS_DIR inside script by moving secrets
-    # simpler: run with empty slack.env — script sources WS_DIR/.env but we clear vars above; it will see no webhook/bot
-    PATH=\"$MOCK_BIN:\$PATH\" \"$NOTIFY\" \"$F\" 2>&1
-  " 2>&1) || true
+CLEAN_ENV="env -u SLACK_WEBHOOK_URL -u SLACK_HERMES_AGENTS_WEBHOOK_URL -u SLACK_BOT_TOKEN -u SLACK_CHANNEL -u SLACK_HERMES_AGENTS_CHANNEL"
+out=$($CLEAN_ENV OPS_DIR="$WS_DIR/ops" WS_DIR="$WS_DIR" PATH="$MOCK_BIN:$PATH" "$NOTIFY" "$F" 2>&1) || true
+echo "$out" | grep -q "slack: disabled" || t_fail "expected 'slack: disabled', got: $out"
+out=$($CLEAN_ENV OPS_DIR="$WS_DIR/ops" WS_DIR="$WS_DIR" PATH="$MOCK_BIN:$PATH" ENABLE_SLACK=1 "$NOTIFY" "$F" 2>&1) || true
 echo "$out" | grep -q "SLACK-SKIP" && t_pass || t_fail "expected SLACK-SKIP, got: $out"
 
 # ── S03 webhook precedence: SLACK_HERMES_AGENTS_WEBHOOK_URL wins ─────────────
@@ -70,7 +66,7 @@ F=$(mkfile "brief.md" "# Morning Brief")
 WEBHOOK_HERMES="https://hooks.slack.com/services/T000/B000/HERMESAGENTS"
 WEBHOOK_LEGACY="https://hooks.slack.com/services/T000/B000/LEGACY"
 CAP="$FIX/cap-webhook"
-out=$(CURL_CAPTURE="$CAP" PATH="$MOCK_BIN:$PATH" SLACK_HERMES_AGENTS_WEBHOOK_URL="$WEBHOOK_HERMES" SLACK_WEBHOOK_URL="$WEBHOOK_LEGACY" "$NOTIFY" "$F" "Morning Brief" 2>&1) || true
+out=$(CURL_CAPTURE="$CAP" PATH="$MOCK_BIN:$PATH" ENABLE_SLACK=1 SLACK_HERMES_AGENTS_WEBHOOK_URL="$WEBHOOK_HERMES" SLACK_WEBHOOK_URL="$WEBHOOK_LEGACY" "$NOTIFY" "$F" "Morning Brief" 2>&1) || true
 # Check curl was called with hermes-agents webhook (not legacy)
 if grep -q "SLACK-OK.*webhook.*#hermes-agents" <<<"$out" && grep -q "HERMESAGENTS" "$CAP.args" 2>/dev/null; then t_pass; else t_fail "out=$out cap=$(cat "$CAP.args" 2>/dev/null | tr '\n' ' ')"; fi
 
@@ -78,14 +74,14 @@ if grep -q "SLACK-OK.*webhook.*#hermes-agents" <<<"$out" && grep -q "HERMESAGENT
 t_start "S04 bot token → SLACK_HERMES_AGENTS_CHANNEL #hermes-agents"
 F=$(mkfile "pi-delta.md" "## Product Intel Delta")
 CAP2="$FIX/cap-bot"
-out=$(CURL_CAPTURE="$CAP2" PATH="$MOCK_BIN:$PATH" SLACK_BOT_TOKEN="xoxb-fake" SLACK_HERMES_AGENTS_CHANNEL="#hermes-agents" "$NOTIFY" "$F" "product-intel LIGHT" 2>&1) || true
+out=$(CURL_CAPTURE="$CAP2" PATH="$MOCK_BIN:$PATH" ENABLE_SLACK=1 SLACK_BOT_TOKEN="xoxb-fake" SLACK_HERMES_AGENTS_CHANNEL="#hermes-agents" "$NOTIFY" "$F" "product-intel LIGHT" 2>&1) || true
 if grep -q "SLACK-OK.*bot.*#hermes-agents" <<<"$out" && grep -q "chat.postMessage" "$CAP2.args" 2>/dev/null; then t_pass; else t_fail "out=$out"; fi
 
 # ── S05 bot fallback to SLACK_CHANNEL then default #hermes-agents ─────────────
 t_start "S05 bot fallback channel defaults to #hermes-agents when no explicit channel"
 F=$(mkfile "fleet.md" "# Fleet Health")
 CAP3="$FIX/cap-fallback"
-out=$(CURL_CAPTURE="$CAP3" PATH="$MOCK_BIN:$PATH" SLACK_BOT_TOKEN="xoxb-fake" "$NOTIFY" "$F" 2>&1) || true
+out=$(CURL_CAPTURE="$CAP3" PATH="$MOCK_BIN:$PATH" ENABLE_SLACK=1 SLACK_BOT_TOKEN="xoxb-fake" "$NOTIFY" "$F" 2>&1) || true
 # Should default to #hermes-agents, not #night-runs
 if grep -q "#hermes-agents" <<<"$out"; then t_pass; else t_fail "expected default #hermes-agents, got: $out"; fi
 
@@ -99,7 +95,7 @@ t_start "S07 payload includes title hint and is truncated to Slack limits"
 # Generate a large file > 4000 chars
 LARGE="$FIX/large.md"; python3 -c "print('# Large\n' + 'x'*5000)" > "$LARGE"
 CAP4="$FIX/cap-large"
-out=$(CURL_CAPTURE="$CAP4" PATH="$MOCK_BIN:$PATH" SLACK_WEBHOOK_URL="https://hooks.slack.com/services/T/B/LARGE" "$NOTIFY" "$LARGE" "Large Digest" 2>&1) || true
+out=$(CURL_CAPTURE="$CAP4" PATH="$MOCK_BIN:$PATH" ENABLE_SLACK=1 SLACK_WEBHOOK_URL="https://hooks.slack.com/services/T/B/LARGE" "$NOTIFY" "$LARGE" "Large Digest" 2>&1) || true
 # Payload should exist and be ≤ ~4000 JSON chars (script truncates to 2900 body + 3500 head)
 if [ -f "$CAP4.payload" ] && [ "$(wc -c < "$CAP4.payload" | tr -d ' ')" -lt 8000 ] && grep -q "Large Digest" "$CAP4.payload" 2>/dev/null; then t_pass; else t_fail "payload missing or not truncated"; fi
 

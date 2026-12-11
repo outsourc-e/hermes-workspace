@@ -43,6 +43,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# Model routing audit (owner decision 2026-12-08): a model name that no longer
+# exists in `ollama list` must close the gate before any agent burns tokens.
+# Hermetic tests point GATE_HEALTH_JSON at a fixture and skip this.
+if [ -z "${GATE_HEALTH_JSON:-}" ] && [ "${MODEL_AUDIT_SKIP:-0}" != "1" ]; then
+  OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+  if ! AUDIT_OUT=$("$OPS_DIR/bin/model-ref-audit.sh" 2>&1); then
+    echo "GATE closed reason=model-ref detail=$(printf '%s' "$AUDIT_OUT" | head -3 | tr '\n' ' ')"
+    exit 1
+  fi
+fi
+
 python3 - "$HEALTH_JSON" "$SCOPE" <<'PYEOF'
 import json, os, sys
 from datetime import datetime

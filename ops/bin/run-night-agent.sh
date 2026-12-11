@@ -13,14 +13,16 @@ OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # Test seam: the batteries point these at hermetic doubles.
 COLLECT_BIN="${COLLECT_BIN:-$OPS_DIR/bin/collect.py}"
 ONESHOT_BIN="${ONESHOT_BIN:-$OPS_DIR/bin/oneshot.py}"
-# Model routing single source of truth — locked 2026-10-11 to ternary-bonsai-2-27b:q2_0 (:8555 via Ollama proxy)
+# Model routing single source of truth — locked 2026-10-11 to local (:8555 via Ollama proxy)
 [ -f "$OPS_DIR/config/model.env" ] && source "$OPS_DIR/config/model.env"
-PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+PRIMARY_MODEL_ID="${PRIMARY_MODEL_ID:-local}"
 PRIMARY_BASE_URL="${PRIMARY_BASE_URL:-http://127.0.0.1:8555/v1}"
-FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-ternary-bonsai-2-27b:q2_0}"
+FALLBACK_MODEL_ID="${FALLBACK_MODEL_ID:-local}"
 FALLBACK_BASE_URL="${FALLBACK_BASE_URL:-http://127.0.0.1:8555/v1}"
 # Load Buzz posting defaults (BUZZ_RELAY_URL, BUZZ_POST_DIGESTS=1).
 [ -f "$OPS_DIR/config/buzz.env" ] && source "$OPS_DIR/config/buzz.env"
+# opt-in integrations (buzz/slack) — see ops/bin/integrations.sh + docs/ops/integrations.md
+[ -f "$OPS_DIR/config/integrations.env" ] && source "$OPS_DIR/config/integrations.env"
 WS_DIR="$(cd "$OPS_DIR/.." && pwd)"
 AGENT="${1:?usage: run-night-agent.sh <agent-name>}"
 PROMPT_TPL="$OPS_DIR/agents/$AGENT.md"
@@ -92,39 +94,17 @@ else
 fi
 
 # --- window + locks ---
+. "$OPS_DIR/bin/night-window.sh"
 h=$(date +%H)
 TODAY="$TODAY0"
 # NOW_HOUR: hermetic test hook for the window check (test-cron-gate.sh).
 [ -n "${NOW_HOUR:-}" ] && h=$NOW_HOUR
-if [ "${FORCE:-0}" != "1" ]; then
-  if [ "${CATCHUP:-0}" = "1" ]; then
-    # B4 day catch-up: day window only (09-17). Same gate/locks/pre-flight
-    # chain as the nightly runner; quota = 1 stale card per invocation.
-    [ $h -ge 9 ] && [ $h -le 17 ] || { echo "FAIL $AGENT outside day catch-up window (hour=$h)"; kb_gate_skip "$AGENT catch-up outside window (hour=$h)" 5; exit 5; }
-  else
-    if [ $h -ge 0 ] && [ $h -le 6 ]; then
-      : # night window
-    else
-      # Staleness catch-up gate (2026-11-09): when the nightly window was
-      # missed entirely (e.g. Mac slept), allow ONE morning catch-up run if
-      # the last real success is ≥22h old. Max one catch-up per agent/day.
-      LAST=$( [ -f "$RUN_DIR/last-success-$AGENT.stamp" ] && cat "$RUN_DIR/last-success-$AGENT.stamp" || echo 0)
-      NOW=$(date +%s); AGE_H=$(( (NOW - ${LAST:-0}) / 3600 ))
-      if [ -f "$RUN_DIR/catchup-$AGENT.stamp" ] && grep -q "^$TODAY$" "$RUN_DIR/catchup-$AGENT.stamp" 2>/dev/null; then
-        echo "FAIL $AGENT outside night window (hour=$h) — catch-up already used today"
-        kb_gate_skip "$AGENT outside night window (hour=$h, catch-up used today)" 5
-        exit 5
-      fi
-      if [ "$AGE_H" -ge 22 ]; then
-        echo "$TODAY" > "$RUN_DIR/catchup-$AGENT.stamp"
-        echo "GATE-OPEN $AGENT staleness catch-up: last success ${AGE_H}h ago — running now"
-      else
-        echo "FAIL $AGENT outside night window (hour=$h) — last success ${AGE_H}h ago is fresh"
-        kb_gate_skip "$AGENT outside night window (hour=$h, last success ${AGE_H}h ago)" 5
-        exit 5
-      fi
-    fi
-  fi
+# Night-only (2026-12-08): no day window, no staleness catch-up. A missed night
+# stays missed rather than spending the model while the Mac is in use.
+if [ "${FORCE:-0}" != "1" ] && ! in_night_window "$h"; then
+  echo "FAIL $AGENT outside night window (hour=$h, window ${NIGHT_START_HOUR}-${NIGHT_END_HOUR})"
+  kb_gate_skip "$AGENT outside night window (hour=$h)" 5
+  exit 5
 fi
 # staleness: if lock > 90 min, assume crashed previous run (slow-model overrun)
 # 2026-11-06 B4: this branch was originally AFTER the exit-8 check above, i.e.
@@ -157,7 +137,7 @@ if [ "${FORCE:-0}" != "1" ]; then
   echo "gate: $GATE_OUT"
 fi
 
-# --- pre-flight: primary (ternary-bonsai-2-27b:q2_0 @8555 via Ollama proxy) → fallback (same) ---
+# --- pre-flight: primary (local @8555 via Ollama proxy) → fallback (same) ---
 if "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" >/dev/null 2>&1; then
   echo "pre-flight: primary $PRIMARY_MODEL_ID PASS ($PRIMARY_BASE_URL)"
 else
@@ -192,6 +172,7 @@ FLEET_LEGACY="${FLEET_LEGACY:-0}"
 TODAY=$(date +%F)
 OUT_FILE="$RESEARCH/${TODAY}-${AGENT}.md"
 TIMEOUT_SECS="${TIMEOUT_SECS:-2100}"
+TIMEOUT_SECS=$(night_cap_timeout "$TIMEOUT_SECS")
 RUN_BUDGET="${RUN_BUDGET:-$(( TIMEOUT_SECS - 300 ))}"
 [ "$RUN_BUDGET" -le 0 ] 2>/dev/null && RUN_BUDGET=$TIMEOUT_SECS
 
@@ -429,7 +410,7 @@ echo "PASS $AGENT → $OUT_FILE ($(wc -l < "$OUT_FILE") lines)"
 
 # --- optional: post digest into its Buzz channel (loud; file remains source of truth) ---
 SECRETS="$OPS_DIR/secrets/agent-keys.env"
-if [ "${BUZZ_POST_DIGESTS:-0}" = "1" ] && [ -f "$SECRETS" ]; then
+if [ "${ENABLE_BUZZ:-0}" = "1" ] && [ "${BUZZ_POST_DIGESTS:-0}" = "1" ] && [ -f "$SECRETS" ]; then
   source "$SECRETS"
   VKEY="KEY_${AGENT//-/_}"
   if [ -z "${!VKEY:-}" ]; then
@@ -454,6 +435,7 @@ except Exception: pass" | head -1)
     fi
   fi
 fi
+[ "${DRYRUN:-0}" != "1" ] && [ "${ENABLE_BUZZ:-0}" != "1" ] && echo "buzz: disabled — digest post skipped (ops/config/integrations.env)" || true
 
 # --- Slack mirror 1:1 to AI Protect Slack #hermes-agents (fire-and-forget, never fails job) ---
 # Every Buzz report is mirrored to Slack hermes-agents — single source is still the file.
