@@ -101,7 +101,7 @@ export const PROVIDER_CATALOG: Array<ProviderInfo> = [
     name: 'Atlas Cloud',
     description: 'OpenAI-compatible model access through the Atlas Cloud API.',
     authTypes: ['api-key'],
-    docsUrl: 'https://www.atlascloud.ai/docs',
+    docsUrl: 'https://www.atlascloud.ai/docs?utm_source=github&utm_medium=link&utm_campaign=hermes-workspace',
     configExample: JSON.stringify(
       {
         auth: {
