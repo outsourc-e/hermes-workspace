@@ -44,6 +44,7 @@ function shortDay(day: string): string {
   return new Date(ts).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
+    timeZone: 'UTC',
   })
 }
 
