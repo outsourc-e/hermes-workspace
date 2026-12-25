@@ -48,6 +48,7 @@ export function useChatSessions({
   const sessionsQuery = useQuery({
     queryKey: chatQueryKeys.sessions,
     queryFn: fetchSessions,
+    // shortcut: 5s poll is the only external-message pickup until W9 realtime bus.
     refetchInterval: 5000,
   })
   const storedTitles = useSessionTitles()

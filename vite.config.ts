@@ -138,7 +138,7 @@ const config = defineConfig(({ mode, command }) => {
       const useGatewayRun = existsSync(resolve(agentDir, 'gateway', 'run.py'))
       commandArgs = useGatewayRun
         ? ['-m', 'gateway.run']
-        : ['-m', 'uvicorn', 'webapi.app:app', '--host', '0.0.0.0', '--port', '8642']
+        : ['-m', 'uvicorn', 'webapi.app:app', '--host', '127.0.0.1', '--port', '8642']
       launchCwd = agentDir
       console.log(
         `[hermes-agent] Starting from ${agentDir} using ${launchCmd} (${useGatewayRun ? 'gateway.run' : 'uvicorn'})`,
@@ -244,15 +244,15 @@ const config = defineConfig(({ mode, command }) => {
       ],
     },
     server: {
-      // Force IPv4 — 'localhost' resolves to ::1 (IPv6) on Windows, breaking connectivity
-      host: '0.0.0.0',
+      // Bind loopback only by default. For LAN access run `pnpm dev -- --host`
+      // and set HERMES_PASSWORD.
+      host: '127.0.0.1',
       // Port precedence:
       //   1. --port CLI flag (wins, but we no longer hardcode it in package.json)
       //   2. $PORT env var (for containers, reverse proxies, WhatsApp bridge collisions, etc. — see #96)
       //   3. default 3001 (matches README/docs/docker-compose expectations)
       port: process.env.PORT ? Number(process.env.PORT) : 3001,
       strictPort: false, // allow fallback if port is taken, but log clearly
-      allowedHosts: true,
       watch: {
         // Exclude generated route tree — TanStack Router's file watcher
         // detects its own output as a change → infinite regeneration loop

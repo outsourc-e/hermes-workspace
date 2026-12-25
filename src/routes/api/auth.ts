@@ -36,6 +36,7 @@ export const Route = createFileRoute('/api/auth')({
 
         // Rate limit: max 5 auth attempts per minute per IP
         const ip = getClientIp(request)
+        if (!ip) return rateLimitResponse()
         if (!rateLimit(`auth:${ip}`, 5, 60_000)) {
           return rateLimitResponse()
         }

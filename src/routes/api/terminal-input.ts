@@ -6,13 +6,13 @@ import {
   requireJsonContentType,
 } from '../../server/rate-limit'
 import { getTerminalSession } from '../../server/terminal-sessions'
-import { isAuthenticated } from '../../server/auth-middleware'
+import { requireLocalOrAuth } from '../../server/auth-middleware'
 
 export const Route = createFileRoute('/api/terminal-input')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        if (!isAuthenticated(request)) {
+        if (!requireLocalOrAuth(request)) {
           return new Response(
             JSON.stringify({ ok: false, error: 'Unauthorized' }),
             { status: 401, headers: { 'Content-Type': 'application/json' } },
@@ -22,6 +22,7 @@ export const Route = createFileRoute('/api/terminal-input')({
         if (csrfCheck) return csrfCheck
 
         const ip = getClientIp(request)
+        if (!ip) return rateLimitResponse()
         const body = (await request.json().catch(() => ({}))) as Record<
           string,
           unknown

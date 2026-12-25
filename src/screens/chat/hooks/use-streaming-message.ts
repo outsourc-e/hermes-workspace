@@ -177,6 +177,7 @@ export function useStreamingMessage(options: UseStreamingMessageOptions = {}) {
     (message: string) => {
       if (finishedRef.current) return
       finishedRef.current = true
+      eventSourceRef.current?.abort()
       eventSourceRef.current = null
       stopFrame()
       lifecyclePhaseRef.current = 'error'

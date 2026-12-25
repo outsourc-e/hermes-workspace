@@ -73,7 +73,7 @@ services:
       retries: 5
       start_period: 15s
     ports:
-      - '8642:8642'
+      - '127.0.0.1:8642:8642'
 
   # The Project Workspace Web UI
   # Connects to hermes-agent at http://hermes-agent:8642

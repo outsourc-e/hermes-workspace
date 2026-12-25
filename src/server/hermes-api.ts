@@ -385,13 +385,19 @@ export async function streamChat(
         currentEvent = line.slice(7).trim()
       } else if (line.startsWith('data: ')) {
         const dataStr = line.slice(6)
-        if (dataStr === '[DONE]') continue
+        if (dataStr === '[DONE]') {
+          currentEvent = ''
+          continue
+        }
         try {
           const data = JSON.parse(dataStr) as Record<string, unknown>
           opts.onEvent({ event: currentEvent || 'message', data })
         } catch {
           // skip malformed JSON
         }
+      } else if (line.trim() === '') {
+        // SSE event boundary: reset event type after dispatching the block.
+        currentEvent = ''
       }
     }
   }

@@ -1,6 +1,6 @@
 import { json } from '@tanstack/react-start'
 import { createFileRoute } from '@tanstack/react-router'
-import { isAuthenticated } from '../../server/auth-middleware'
+import { requireLocalOrAuth } from '../../server/auth-middleware'
 import { startHermesAgent } from '../../server/hermes-agent'
 import { startLocalAI } from '../../server/local-ai-launcher'
 
@@ -9,7 +9,7 @@ export const Route = createFileRoute('/api/start-all')({
     handlers: {
       POST: async ({ request }) => {
         try {
-          if (!isAuthenticated(request)) {
+          if (!requireLocalOrAuth(request)) {
             return json({ ok: false, error: 'Unauthorized' }, { status: 401 })
           }
 

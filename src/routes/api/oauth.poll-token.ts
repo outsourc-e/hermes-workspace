@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createFileRoute } from '@tanstack/react-router'
 import { json } from '@tanstack/react-start'
 import { z } from 'zod'
+import { isAuthenticated } from '../../server/auth-middleware'
 
 const BodySchema = z.object({
   provider: z.string(),
@@ -36,13 +37,24 @@ function saveNousTokens(accessToken: string, refreshToken?: string) {
   }
 
   fs.mkdirSync(hermesDir, { recursive: true })
-  fs.writeFileSync(authPath, JSON.stringify(updated, null, 2), 'utf8')
+  fs.writeFileSync(authPath, JSON.stringify(updated, null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+  })
+  try {
+    fs.chmodSync(authPath, 0o600)
+  } catch {
+    // chmod is best-effort (e.g. Windows)
+  }
 }
 
 export const Route = createFileRoute('/api/oauth/poll-token')({
   server: {
     handlers: {
       POST: async ({ request }) => {
+        if (!isAuthenticated(request)) {
+          return json({ ok: false, error: 'Unauthorized' }, { status: 401 })
+        }
         let body: unknown
         try {
           body = await request.json()
@@ -100,10 +112,7 @@ export const Route = createFileRoute('/api/oauth/poll-token')({
                 String(data.access_token),
                 data.refresh_token ? String(data.refresh_token) : undefined,
               )
-              return json({
-                status: 'success',
-                accessToken: String(data.access_token),
-              })
+              return json({ status: 'success' })
             }
 
             return json({

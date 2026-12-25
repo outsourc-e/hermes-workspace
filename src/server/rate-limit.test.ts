@@ -14,17 +14,33 @@ afterEach(() => {
 })
 
 describe('getClientIp (#125)', () => {
-  function makeRequest(headers: Record<string, string>): Request {
-    return new Request('http://localhost/', { headers })
+  function makeRequest(
+    headers: Record<string, string>,
+    peerIp?: string,
+  ): Request {
+    const req = new Request('http://localhost/', { headers })
+    if (peerIp !== undefined) {
+      ;(req as unknown as { ip?: string }).ip = peerIp
+    }
+    return req
   }
 
-  it("falls back to 'local' when TRUST_PROXY is unset", async () => {
+  it('returns null when TRUST_PROXY is unset and peer address is unknown', async () => {
     delete process.env.TRUST_PROXY
     const { getClientIp } = await import('./rate-limit')
     const ip = getClientIp(
       makeRequest({ 'x-forwarded-for': '198.51.100.5' }),
     )
-    expect(ip).toBe('local')
+    expect(ip).toBeNull()
+  })
+
+  it('uses the peer address when TRUST_PROXY is unset', async () => {
+    delete process.env.TRUST_PROXY
+    const { getClientIp } = await import('./rate-limit')
+    const ip = getClientIp(
+      makeRequest({ 'x-forwarded-for': '198.51.100.5' }, '10.0.0.9'),
+    )
+    expect(ip).toBe('10.0.0.9')
   })
 
   it('honors x-forwarded-for when TRUST_PROXY=1', async () => {
@@ -44,6 +60,6 @@ describe('getClientIp (#125)', () => {
     const c = getClientIp(makeRequest({ 'x-forwarded-for': '3.3.3.3' }))
     expect(a).toBe(b)
     expect(b).toBe(c)
-    expect(a).toBe('local')
+    expect(a).toBeNull()
   })
 })

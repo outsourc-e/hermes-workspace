@@ -46,11 +46,10 @@ export function rateLimit(
  *
  * Honors `x-forwarded-for` only when `TRUST_PROXY=1` is set — otherwise a
  * client-controlled header could trivially rotate the rate-limit key. See
- * #125. When no trusted forwarded header is present, fall back to the
- * request's remote address, or a static `local` bucket when the adapter
- * does not expose one (tests / raw fetch).
+ * #125. Falls back to the real peer address; returns null when unknown so
+ * callers can deny instead of sharing one global bucket.
  */
-export function getClientIp(request: Request): string {
+export function getClientIp(request: Request): string | null {
   const trustProxy = (() => {
     const v = (process.env.TRUST_PROXY || '').trim().toLowerCase()
     return v === '1' || v === 'true' || v === 'yes'
@@ -62,9 +61,12 @@ export function getClientIp(request: Request): string {
     const real = request.headers.get('x-real-ip')?.trim()
     if (real) return real
   }
-  const maybeAddress = (request as unknown as { remoteAddress?: string })
-    .remoteAddress
-  return (maybeAddress && maybeAddress.trim()) || 'local'
+  const maybeAddress = request as unknown as {
+    remoteAddress?: string
+    ip?: string
+  }
+  const address = maybeAddress.remoteAddress ?? maybeAddress.ip
+  return address?.trim() || null
 }
 
 /**

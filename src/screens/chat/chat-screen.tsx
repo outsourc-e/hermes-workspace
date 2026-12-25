@@ -71,14 +71,8 @@ import type {
   ChatComposerHelpers,
   ThinkingLevel,
 } from './components/chat-composer'
-import type { ApprovalRequest } from '@/lib/approvals-store'
 import type { ChatAttachment, ChatMessage, SessionMeta } from './types'
 import type { ChatRunCommandDetail } from './chat-events'
-import {
-  addApproval,
-  loadApprovals,
-  saveApprovals,
-} from '@/lib/approvals-store'
 import { stripQueuedWrapper } from '@/lib/strip-queued-wrapper'
 import {
   normalizeMimeType,
@@ -191,9 +185,6 @@ export function ChatScreen({
   const retriedQueuedMessageKeysRef = useRef(new Set<string>())
   const hasSeenDisconnectRef = useRef(false)
   const hadErrorRef = useRef(false)
-  const [pendingApprovals, setPendingApprovals] = useState<
-    Array<ApprovalRequest>
-  >([])
   const [isCompacting, setIsCompacting] = useState(false)
   const [researchResetKey, setResearchResetKey] = useState(0)
   // Per-session thinking level — stored in sessionStorage keyed by session
@@ -268,6 +259,7 @@ export function ChatScreen({
     activeExists,
     sessionsReady: sessionsQuery.isSuccess,
     queryClient,
+    // shortcut: 5s poll is the only external-message pickup until W9 realtime bus.
     historyRefetchInterval: sseConnectionState === 'connected' ? 30_000 : 5_000,
     portableMode: isPortableMode,
   })
@@ -322,68 +314,6 @@ export function ChatScreen({
       setWaitingForResponse(true)
       setPendingGeneration(true)
     }, []),
-    onApprovalRequest: useCallback((payload: Record<string, unknown>) => {
-      const approvalId =
-        typeof payload.id === 'string'
-          ? payload.id
-          : typeof payload.approvalId === 'string'
-            ? payload.approvalId
-            : typeof payload.approvalId === 'string'
-              ? payload.approvalId
-              : ''
-
-      const currentApprovals = loadApprovals()
-      if (
-        approvalId &&
-        currentApprovals.some((entry) => {
-          return entry.status === 'pending' && entry.approvalId === approvalId
-        })
-      ) {
-        setPendingApprovals(
-          currentApprovals.filter((entry) => entry.status === 'pending'),
-        )
-        return
-      }
-
-      const actionValue = payload.action ?? payload.tool ?? payload.command
-      const action =
-        typeof actionValue === 'string'
-          ? actionValue
-          : actionValue
-            ? JSON.stringify(actionValue)
-            : 'Tool call requires approval'
-      const contextValue = payload.context ?? payload.input ?? payload.args
-      const context =
-        typeof contextValue === 'string'
-          ? contextValue
-          : contextValue
-            ? JSON.stringify(contextValue)
-            : ''
-      const agentNameValue =
-        payload.agentName ?? payload.agent ?? payload.source
-      const agentName =
-        typeof agentNameValue === 'string' && agentNameValue.trim().length > 0
-          ? agentNameValue
-          : 'Agent'
-      const agentIdValue =
-        payload.agentId ?? payload.sessionKey ?? payload.source
-      const agentId =
-        typeof agentIdValue === 'string' && agentIdValue.trim().length > 0
-          ? agentIdValue
-          : 'hermes'
-
-      addApproval({
-        agentId,
-        agentName,
-        action,
-        context,
-        source: 'hermes',
-        approvalId: approvalId || undefined,
-      })
-      setPendingApprovals(
-        loadApprovals().filter((entry) => entry.status === 'pending'),
-      )
-    }, []),
     onCompactionStart: useCallback(() => {
       setIsCompacting(true)
     }, []),
@@ -391,43 +321,6 @@ export function ChatScreen({
       setIsCompacting(false)
     }, []),
   })
-
-  // Keep activity stream open persistently — opens on mount so it's ready
-  // before the first tool call fires (avoids connection latency gap).
-  const waitingForResponseRef = useRef(waitingForResponse)
-  useEffect(() => {
-    waitingForResponseRef.current = waitingForResponse
-  }, [waitingForResponse])
-
-  useEffect(() => {
-    const events = new EventSource('/api/events')
-    const onActivity = (event: MessageEvent) => {
-      // Only populate pills while waiting — but connection stays warm always
-      if (!waitingForResponseRef.current) return
-      try {
-        const payload = JSON.parse(event.data) as {
-          type?: unknown
-          title?: unknown
-        }
-        if (payload.type !== 'tool' || typeof payload.title !== 'string') {
-          return
-        }
-        const name = payload.title.replace(/^Tool activity:\s*/i, '').trim()
-        if (!name) return
-        setLiveToolActivity((prev) => {
-          const filtered = prev.filter((entry) => entry.name !== name)
-          return [{ name, timestamp: Date.now() }, ...filtered].slice(0, 5)
-        })
-      } catch {
-        // Ignore malformed activity events.
-      }
-    }
-    events.addEventListener('activity', onActivity)
-    return () => {
-      events.removeEventListener('activity', onActivity)
-      events.close()
-    }
-  }, []) // mount only — stays open for session lifetime
 
   // Clear tool pills after response arrives (with brief delay so last pill is visible)
   useEffect(() => {
@@ -440,45 +333,6 @@ export function ChatScreen({
     if (!waitingForResponse) return
     clearCompletedStreaming()
   }, [clearCompletedStreaming, waitingForResponse])
-
-  useEffect(() => {
-    function checkApprovals() {
-      const all = loadApprovals()
-      setPendingApprovals(all.filter((entry) => entry.status === 'pending'))
-    }
-    checkApprovals()
-    const id = window.setInterval(checkApprovals, 2000)
-    return () => window.clearInterval(id)
-  }, [])
-
-  const resolvePendingApproval = useCallback(
-    async (approval: ApprovalRequest, status: 'approved' | 'denied') => {
-      const nextApprovals = loadApprovals().map((entry) => {
-        if (entry.id !== approval.id) return entry
-        return {
-          ...entry,
-          status,
-          resolvedAt: Date.now(),
-        }
-      })
-      saveApprovals(nextApprovals)
-      setPendingApprovals(
-        nextApprovals.filter((entry) => entry.status === 'pending'),
-      )
-      if (!approval.approvalId) return
-
-      const endpoint =
-        status === 'approved'
-          ? `/api/approvals/${approval.approvalId}/approve`
-          : `/api/approvals/${approval.approvalId}/deny`
-      try {
-        await fetch(endpoint, { method: 'POST' })
-      } catch {
-        // Local resolution still succeeds when API endpoint is unavailable.
-      }
-    },
-    [],
-  )
 
   // --- Stream management ---
   const streamStop = useCallback(() => {
@@ -2292,53 +2146,6 @@ export function ChatScreen({
 
           {errorNotice && (
             <div className="sticky top-0 z-20 px-4 py-2">{errorNotice}</div>
-          )}
-          {pendingApprovals.length > 0 && (
-            <div className="mx-4 mb-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800/50 dark:bg-amber-900/15">
-              <div className="space-y-2">
-                {pendingApprovals.map((approval) => (
-                  <div
-                    key={approval.id}
-                    className="flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        {'\uD83D\uDD10'} Approval Required -{' '}
-                        {approval.agentName || 'Agent'}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-amber-600 dark:text-amber-500">
-                        {approval.action}
-                      </p>
-                      {approval.context ? (
-                        <p className="mt-0.5 truncate text-[10px] font-mono text-amber-500 dark:text-amber-600">
-                          {approval.context.slice(0, 100)}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void resolvePendingApproval(approval, 'approved')
-                        }}
-                        className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void resolvePendingApproval(approval, 'denied')
-                        }}
-                        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 dark:border-red-800/50 dark:bg-red-900/10 dark:text-red-400"
-                      >
-                        Deny
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
 
           {hideUi ? null : (

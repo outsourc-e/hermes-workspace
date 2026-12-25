@@ -319,6 +319,7 @@ export const Route = createFileRoute('/api/files')({
           return json({ ok: false, error: 'Unauthorized' }, { status: 401 })
         }
         const ip = getClientIp(request)
+        if (!ip) return rateLimitResponse()
         if (!rateLimit(`files:${ip}`, 30, 60_000)) {
           return rateLimitResponse()
         }
@@ -342,8 +343,13 @@ export const Route = createFileRoute('/api/files')({
             }
             const resolvedTarget = ensureWorkspacePath(targetPath)
             const isDir = (await fs.stat(resolvedTarget)).isDirectory()
+            // Strip any path components — multipart File.name is client-controlled.
+            const safeName = path.basename(file.name)
+            if (!safeName || safeName === '.' || safeName === '..') {
+              return json({ error: 'Invalid file name' }, { status: 400 })
+            }
             const destination = isDir
-              ? path.join(resolvedTarget, file.name)
+              ? path.join(resolvedTarget, safeName)
               : resolvedTarget
             await fs.mkdir(path.dirname(destination), { recursive: true })
             const buffer = Buffer.from(await file.arrayBuffer())
@@ -375,13 +381,21 @@ export const Route = createFileRoute('/api/files')({
             if (!requireLocalOrAuth(request)) {
               return json({ ok: false, error: 'Unauthorized' }, { status: 401 })
             }
-            const targetPath = ensureWorkspacePath(String(body.path || ''))
+            const rawPath = String(body.path || '')
+            // '' resolves to the workspace root — never let delete target it.
+            if (!rawPath || rawPath === '.' || rawPath === '..') {
+              return json({ ok: false, error: 'Invalid path' }, { status: 400 })
+            }
+            const targetPath = ensureWorkspacePath(rawPath)
             try {
               // Try macOS trash command first
               await execFileAsync('trash', [targetPath])
             } catch {
-              // Fallback to rm -rf if trash is not available
-              await fs.rm(targetPath, { recursive: true, force: true })
+              // Never silently escalate to permanent rm when trash is unavailable.
+              return json(
+                { ok: false, error: 'trash unavailable' },
+                { status: 500 },
+              )
             }
             return json({ ok: true })
           }

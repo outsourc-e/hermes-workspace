@@ -59,8 +59,16 @@ describe('createSessionCookie (#123)', () => {
 })
 
 describe('getRequestIp (#125)', () => {
-  function makeRequest(headers: Record<string, string>): Request {
-    return new Request('http://localhost/', { headers })
+  function makeRequest(
+    headers: Record<string, string>,
+    remoteAddress?: string,
+  ): Request {
+    const req = new Request('http://localhost/', { headers })
+    if (remoteAddress !== undefined) {
+      ;(req as unknown as { remoteAddress?: string }).remoteAddress =
+        remoteAddress
+    }
+    return req
   }
 
   it('ignores x-forwarded-for when TRUST_PROXY is unset', async () => {
@@ -69,14 +77,23 @@ describe('getRequestIp (#125)', () => {
     const ip = getRequestIp(
       makeRequest({ 'x-forwarded-for': '203.0.113.77, 10.0.0.1' }),
     )
-    expect(ip).toBe('127.0.0.1')
+    expect(ip).toBeNull()
   })
 
   it('ignores x-real-ip when TRUST_PROXY is unset', async () => {
     delete process.env.TRUST_PROXY
     const { getRequestIp } = await import('./auth-middleware')
     const ip = getRequestIp(makeRequest({ 'x-real-ip': '203.0.113.77' }))
-    expect(ip).toBe('127.0.0.1')
+    expect(ip).toBeNull()
+  })
+
+  it('returns the socket remote address when TRUST_PROXY is unset', async () => {
+    delete process.env.TRUST_PROXY
+    const { getRequestIp } = await import('./auth-middleware')
+    const ip = getRequestIp(
+      makeRequest({ 'x-forwarded-for': '203.0.113.77' }, '10.0.0.5'),
+    )
+    expect(ip).toBe('10.0.0.5')
   })
 
   it('honors x-forwarded-for when TRUST_PROXY=1', async () => {
@@ -93,5 +110,44 @@ describe('getRequestIp (#125)', () => {
     const { getRequestIp } = await import('./auth-middleware')
     const ip = getRequestIp(makeRequest({ 'x-real-ip': '198.51.100.5' }))
     expect(ip).toBe('198.51.100.5')
+  })
+})
+
+describe('requireLocalOrAuth (fail-closed)', () => {
+  function makeRequest(remoteAddress?: string): Request {
+    const req = new Request('http://localhost/')
+    if (remoteAddress !== undefined) {
+      ;(req as unknown as { remoteAddress?: string }).remoteAddress =
+        remoteAddress
+    }
+    return req
+  }
+
+  it('denies when peer address is unknown and no password is set', async () => {
+    delete process.env.HERMES_PASSWORD
+    const { requireLocalOrAuth } = await import('./auth-middleware')
+    expect(requireLocalOrAuth(makeRequest())).toBe(false)
+  })
+
+  it('allows loopback peer when no password is set', async () => {
+    delete process.env.HERMES_PASSWORD
+    const { requireLocalOrAuth } = await import('./auth-middleware')
+    expect(requireLocalOrAuth(makeRequest('127.0.0.1'))).toBe(true)
+  })
+})
+
+describe('verifyPassword (timing-safe)', () => {
+  it('accepts the configured password and rejects others of any length', async () => {
+    process.env.HERMES_PASSWORD = 'correct horse battery staple'
+    const { verifyPassword } = await import('./auth-middleware')
+    expect(verifyPassword('correct horse battery staple')).toBe(true)
+    expect(verifyPassword('short')).toBe(false)
+    expect(verifyPassword('x'.repeat(200))).toBe(false)
+  })
+
+  it('returns false when no password is configured', async () => {
+    delete process.env.HERMES_PASSWORD
+    const { verifyPassword } = await import('./auth-middleware')
+    expect(verifyPassword('')).toBe(false)
   })
 })

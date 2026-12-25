@@ -4,7 +4,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN git clone https://github.com/outsourc-e/hermes-agent.git /app
+ARG HERMES_AGENT_REF=v1.1.1
+
+RUN git clone --branch "${HERMES_AGENT_REF}" --depth 1 https://github.com/outsourc-e/hermes-agent.git /app
 
 WORKDIR /app
 

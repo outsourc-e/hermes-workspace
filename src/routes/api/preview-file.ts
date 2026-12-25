@@ -90,6 +90,9 @@ export const Route = createFileRoute('/api/preview-file')({
               'Cache-Control': 'no-store',
               // Restrict referrer so preview content can't phone home with paths
               'Referrer-Policy': 'no-referrer',
+              // Preview content is untrusted: sandbox it and block MIME sniffing
+              'Content-Security-Policy': 'sandbox',
+              'X-Content-Type-Options': 'nosniff',
             },
           })
         } catch (error) {

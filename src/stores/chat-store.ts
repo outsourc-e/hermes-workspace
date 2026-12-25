@@ -122,7 +122,6 @@ export type StreamingState = {
 
 type ChatState = {
   connectionState: ConnectionState
-  lastError: string | null
   /** Messages received via real-time stream, keyed by sessionKey */
   realtimeMessages: Map<string, Array<ChatMessage>>
   /** Current streaming state per session */
@@ -137,7 +136,6 @@ type ChatState = {
   sendStreamRunIds: Set<string>
 
   // Actions
-  setConnectionState: (state: ConnectionState, error?: string) => void
   processEvent: (event: ChatStreamEvent) => void
   getRealtimeMessages: (sessionKey: string) => Array<ChatMessage>
   getStreamingState: (sessionKey: string) => StreamingState | null
@@ -280,17 +278,12 @@ const _restoredWaiting = restoreWaitingSessions()
 
 export const useChatStore = create<ChatState>((set, get) => ({
   connectionState: 'disconnected',
-  lastError: null,
   realtimeMessages: new Map(),
   streamingState: new Map(),
   lastEventAt: 0,
   sendStreamRunIds: new Set(),
   waitingSessionKeys: _restoredWaiting.keys,
   waitingSessionMeta: _restoredWaiting.meta,
-
-  setConnectionState: (connectionState, error) => {
-    set({ connectionState, lastError: error ?? null })
-  },
 
   registerSendStreamRun: (runId) => {
     const next = new Set(get().sendStreamRunIds)

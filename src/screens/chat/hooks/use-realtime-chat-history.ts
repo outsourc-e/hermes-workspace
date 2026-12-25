@@ -384,7 +384,6 @@ export function useRealtimeChatHistory({
 
   const mergeHistoryMessages = useChatStore((s) => s.mergeHistoryMessages)
   const clearSession = useChatStore((s) => s.clearSession)
-  const lastEventAt = useChatStore((s) => s.lastEventAt)
   const clearRealtimeBuffer = useChatStore((s) => s.clearRealtimeBuffer)
   const realtimeMessages = useChatStore(
     (s) => s.realtimeMessages.get(effectiveSessionKey) ?? EMPTY_MESSAGES,
@@ -425,13 +424,15 @@ export function useRealtimeChatHistory({
     }
   }, [clearCompletedStreaming, streamingState])
 
-  // Merge history with real-time messages
-  // Re-merge when realtime events arrive (lastEventAt changes)
+  // Merge history with real-time messages.
+  // Depend on realtimeMessages identity (not lastEventAt): streaming chunks
+  // only bump lastEventAt, while the merged output only depends on the two
+  // message arrays. Keeping the memo state across chunks avoids re-merging
+  // the full history on every chunk.
   const mergedMessages = useMemo(() => {
     if (effectiveSessionKey === 'new') return historyMessages
     return mergeHistoryMessages(effectiveSessionKey, historyMessages)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveSessionKey, historyMessages, mergeHistoryMessages, lastEventAt])
+  }, [effectiveSessionKey, historyMessages, mergeHistoryMessages, realtimeMessages])
 
   useEffect(() => {
     if (!portableMode) return

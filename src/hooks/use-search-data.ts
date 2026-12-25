@@ -247,7 +247,7 @@ export function useSearchData(scope: SearchQueryScope) {
     refetchOnReconnect: false,
   })
 
-  // Activity events disabled — SSE to /api/events caused UI freeze
+  // Activity events disabled — /api/events was removed (bus had no publisher, caused UI freeze); see W9 realtime.
   const activityResults: Array<SearchActivity> = []
 
   return {
