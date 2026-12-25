@@ -1,3 +1,4 @@
+// source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync
 // LLM allow-list — 9–11 UIs from own-products.md:33 + PDF
 export const DEFAULT_ALLOWED_LLM_DOMAINS = [
   "chatgpt.com",

@@ -5,6 +5,13 @@
  */
 import { substituteExact, rehydrateFull } from "@ai-protect/core";
 import type { LexiconEntry } from "@ai-protect/shared";
+import { DEFAULT_ALLOWED_LLM_DOMAINS } from "@ai-protect/shared/constants";
+
+// source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync
+const LLM_DOMAIN_PATTERN = new RegExp(
+  DEFAULT_ALLOWED_LLM_DOMAINS.map((domain) => domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
+  "i",
+);
 
 let policy: any = null;
 let lexicon: LexiconEntry[] = [];
@@ -68,7 +75,7 @@ const origFetch = window.fetch;
 window.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
   try {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
-    const isLLM = /openai|claude|gemini|deepseek|perplexity|copilot/i.test(url);
+    const isLLM = LLM_DOMAIN_PATTERN.test(url);
     if (!isLLM || !lexicon.length) return origFetch(input as any, init);
     const body = (init as any)?.body;
     if (typeof body === "string" && body.length) {

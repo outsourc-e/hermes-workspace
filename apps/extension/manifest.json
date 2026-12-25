@@ -1,4 +1,5 @@
 {
+  "//": "source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync",
   "manifest_version": 3,
   "name": "AI Protect — Last Mile Enforcement",
   "version": "0.1.0",
@@ -15,8 +16,12 @@
     "https://claude.ai/*",
     "https://gemini.google.com/*",
     "https://copilot.microsoft.com/*",
-    "https://*.deepseek.com/*",
-    "https://perplexity.ai/*"
+    "https://copilot.cloud.microsoft/*",
+    "https://www.deepseek.com/*",
+    "https://chat.deepseek.com/*",
+    "https://perplexity.ai/*",
+    "https://qwen.ai/*",
+    "https://kimi.moonshot.cn/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.ts",
@@ -30,8 +35,12 @@
         "https://claude.ai/*",
         "https://gemini.google.com/*",
         "https://copilot.microsoft.com/*",
-        "https://*.deepseek.com/*",
-        "https://perplexity.ai/*"
+        "https://copilot.cloud.microsoft/*",
+        "https://www.deepseek.com/*",
+        "https://chat.deepseek.com/*",
+        "https://perplexity.ai/*",
+        "https://qwen.ai/*",
+        "https://kimi.moonshot.cn/*"
       ],
       "js": ["src/content/content.ts"],
       "run_at": "document_start",

@@ -1,4 +1,4 @@
-import { ManagedPolicySchema } from "@ai-protect/shared";
+import { DEFAULT_ALLOWED_LLM_DOMAINS, ManagedPolicySchema } from "@ai-protect/shared";
 import type { ManagedPolicy, PolicyHash } from "@ai-protect/shared";
 import { createHash } from "node:crypto";
 
@@ -28,6 +28,7 @@ export const DEFAULT_POLICY: Omit<ManagedPolicy, "policyHash"> = {
     { id: "CS_088", secret: "Kunden-Joint-Venture Verhandlung 15.7%", decoy: "Partner-Kooperation", type: "strategic" },
   ],
   pii: { enabled: true, placeholderStyle: "bracketed_index" },
-  enforcement: { forceInstall: true, antiTamperDevToolsBlock: true, allowedLLMDomains: ["chatgpt.com", "claude.ai", "gemini.google.com", "copilot.microsoft.com", "deepseek.com"] },
+  // source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync
+  enforcement: { forceInstall: true, antiTamperDevToolsBlock: true, allowedLLMDomains: [...DEFAULT_ALLOWED_LLM_DOMAINS] },
   version: "0.1.0",
 };

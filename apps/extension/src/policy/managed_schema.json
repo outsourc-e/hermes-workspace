@@ -9,7 +9,9 @@
           "id": { "type": "string", "pattern": "^CS_\\d+$" },
           "secret": { "type": "string", "minLength": 2 },
           "decoy": { "type": "string", "minLength": 2 },
-          "type": { "type": "string", "enum": ["codename", "pricing_phrase", "strategic", "supplier", "ip_phrase", "other"] }
+          "type": { "type": "string", "enum": ["codename", "pricing_phrase", "strategic", "supplier", "ip_phrase", "other"] },
+          "caseSensitive": { "type": "boolean", "default": false },
+          "decoyLemmas": { "type": "array", "items": { "type": "string" } }
         },
         "required": ["id", "secret", "decoy", "type"]
       }
@@ -18,6 +20,17 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
+        "customRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string" },
+              "pattern": { "type": "string" }
+            },
+            "required": ["label", "pattern"]
+          }
+        },
         "placeholderStyle": { "type": "string", "enum": ["bracketed_index", "custom_label"] }
       }
     },
