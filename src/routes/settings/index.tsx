@@ -249,6 +249,18 @@ function SettingsRoute() {
                   </div>
                   <WorkspaceThemePicker />
                 </div>
+                <SettingsRow
+                  label="System metrics footer"
+                  description="Show a persistent footer with CPU, RAM, disk, and Hermes status."
+                >
+                  <Switch
+                    checked={settings.showSystemMetricsFooter}
+                    onCheckedChange={(checked) =>
+                      updateSettings({ showSystemMetricsFooter: checked })
+                    }
+                    aria-label="Show system metrics footer"
+                  />
+                </SettingsRow>
               </SettingsSection>
             </>
           )}

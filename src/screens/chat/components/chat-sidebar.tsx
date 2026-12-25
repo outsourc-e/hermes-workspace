@@ -22,9 +22,8 @@ import {
 } from '@hugeicons/core-free-icons'
 import { AnimatePresence, motion } from 'motion/react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useRouterState } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { CHAT_OPEN_SETTINGS_EVENT } from '../chat-events'
-import { useChatSettings as useSidebarSettings } from '../hooks/use-chat-settings'
 import { useDeleteSession } from '../hooks/use-delete-session'
 import { useRenameSession } from '../hooks/use-rename-session'
 import { ProvidersDialog } from './providers-dialog'
@@ -34,7 +33,6 @@ import { SidebarSessions } from './sidebar/sidebar-sessions'
 import type { ChatOpenSettingsDetail } from '../chat-events'
 import type { SessionMeta } from '../types'
 import { t } from '@/lib/i18n'
-import { SettingsDialog } from '@/components/settings-dialog'
 import {
   TooltipContent,
   TooltipProvider,
@@ -499,12 +497,7 @@ function ChatSidebarComponent({
   sessionsError,
   onRetrySessions,
 }: ChatSidebarProps) {
-  const {
-    settingsOpen,
-    settingsSection,
-    setSettingsOpen,
-    handleOpenSettings,
-  } = useSidebarSettings()
+  const navigate = useNavigate()
   const profileDisplayName = useChatSettingsStore(selectChatProfileDisplayName)
   const profileAvatarDataUrl = useChatSettingsStore(
     selectChatProfileAvatarDataUrl,
@@ -523,9 +516,12 @@ function ChatSidebarComponent({
     function handleOpenSettingsEvent(event: Event) {
       const detail = (event as CustomEvent<ChatOpenSettingsDetail | undefined>)
         .detail
-      handleOpenSettings(
-        detail?.section === 'appearance' ? 'appearance' : 'hermes',
-      )
+      void navigate({
+        to: '/settings',
+        search: {
+          section: detail?.section === 'appearance' ? 'appearance' : 'hermes',
+        },
+      })
     }
 
     window.addEventListener(CHAT_OPEN_SETTINGS_EVENT, handleOpenSettingsEvent)
@@ -535,7 +531,7 @@ function ChatSidebarComponent({
         handleOpenSettingsEvent,
       )
     }
-  }, [handleOpenSettings])
+  }, [navigate])
 
   // Platform-aware modifier key
   const _mod = useMemo(
@@ -726,7 +722,7 @@ function ChatSidebarComponent({
 
   useEffect(() => {
     function handleOpenSettingsFromSearch() {
-      handleOpenSettings()
+      void navigate({ to: '/settings', search: { section: 'hermes' } })
     }
 
     window.addEventListener(
@@ -739,7 +735,7 @@ function ChatSidebarComponent({
         handleOpenSettingsFromSearch,
       )
     }
-  }, [handleOpenSettings])
+  }, [navigate])
 
   // ── Nav definitions ─────────────────────────────────────────────────
 
@@ -1126,7 +1122,7 @@ function ChatSidebarComponent({
             <MenuContent side="top" align="start" className="min-w-[200px]">
               <MenuItem
                 onClick={function onOpenSettings() {
-                  handleOpenSettings('hermes')
+                  void navigate({ to: '/settings', search: { section: 'hermes' } })
                 }}
                 className="justify-between"
               >
@@ -1147,7 +1143,9 @@ function ChatSidebarComponent({
             <div className="flex items-center gap-0.5">
               <button
                 type="button"
-                onClick={() => handleOpenSettings('hermes')}
+                onClick={() =>
+                  void navigate({ to: '/settings', search: { section: 'hermes' } })
+                }
                 className="shrink-0 rounded-lg p-1.5 text-primary-400 hover:bg-primary-200 dark:hover:bg-neutral-800 hover:text-primary-600 dark:hover:text-neutral-300 transition-colors"
                 aria-label="Settings"
               >
@@ -1160,12 +1158,6 @@ function ChatSidebarComponent({
       </div>
 
       {/* ── Dialogs ─────────────────────────────────────────────────── */}
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        initialSection={settingsSection}
-      />
-
       <ProvidersDialog open={providersOpen} onOpenChange={setProvidersOpen} />
 
       <SessionRenameDialog
