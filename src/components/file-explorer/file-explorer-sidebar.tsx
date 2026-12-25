@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
 
 export type FileEntry = {
   name: string
@@ -215,11 +216,24 @@ export function FileExplorerSidebar({
   const handleDelete = useCallback(
     async (entry: FileEntry) => {
       if (!window.confirm(`Move ${entry.name} to trash?`)) return
-      await fetch('/api/files', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', path: entry.path }),
-      })
+      try {
+        const res = await fetch('/api/files', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', path: entry.path }),
+        })
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean
+          error?: string
+        } | null
+        if (!res.ok || data?.ok === false) {
+          toast(data?.error ? `Delete failed: ${data.error}` : 'Delete failed', {
+            type: 'error',
+          })
+        }
+      } catch {
+        toast('Delete failed', { type: 'error' })
+      }
       await refresh()
     },
     [refresh],
