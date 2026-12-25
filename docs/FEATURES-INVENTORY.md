@@ -133,7 +133,6 @@
 | `/api/send`          | POST   | Non-streaming chat send                                                          |
 | `/api/sessions/send` | POST   | Session-specific send                                                            |
 | `/api/chat-events`   | GET    | SSE chat event stream                                                            |
-| `/api/events`        | GET    | Global SSE event bus (keepalive, real-time updates)                              |
 | `/api/history`       | GET    | Chat history retrieval                                                           |
 
 ### 2.2 Sessions
@@ -210,7 +209,6 @@
 | `/api/ping`              | GET    | Server ping/health                            |
 | `/api/connection-status` | GET    | Gateway connection status with capabilities   |
 | `/api/gateway-status`    | GET    | Detailed gateway capabilities                 |
-| `/api/start-agent`       | POST   | Auto-start Hermes agent process               |
 | `/api/start-hermes`      | POST   | Start Hermes gateway                          |
 | `/api/workspace`         | GET    | Workspace auto-detection                      |
 
@@ -675,21 +673,14 @@ pnpm dev  # Vite dev server with HMR on port 3002
 pnpm build && pnpm start  # Node.js server on port 3000
 ```
 
-### 10.3 Stable Mode
-
-```bash
-pnpm start:stable  # Background process via scripts/start-stable.sh
-pnpm stop:stable   # Stop via scripts/stop-stable.sh
-```
-
-### 10.4 Docker Compose
+### 10.3 Docker Compose
 
 - **hermes-agent** container — Python FastAPI gateway on port 8642
 - **hermes-workspace** container — Node.js web UI on port 3000
 - Health checks with retries
 - Environment file passthrough
 
-### 10.5 Auto-Start Features
+### 10.4 Auto-Start Features
 
 - Hermes agent auto-start from sibling directory
 - Workspace daemon auto-start with crash recovery
