@@ -5,7 +5,7 @@
  */
 import { useCallback, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowExpand01Icon,
@@ -15,7 +15,8 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 import type { SessionMeta } from '@/screens/chat/types'
 import { ChatScreen } from '@/screens/chat/chat-screen'
-import { chatQueryKeys, moveHistoryMessages } from '@/screens/chat/chat-queries'
+import { moveHistoryMessages } from '@/screens/chat/chat-queries'
+import { useSessions } from '@/hooks/use-sessions'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,20 +49,7 @@ export function ChatPanel() {
       : undefined
 
   // Session list for the dropdown
-  const sessionsQuery = useQuery({
-    queryKey: chatQueryKeys.sessions,
-    queryFn: async () => {
-      const res = await fetch('/api/sessions')
-      if (!res.ok) return []
-      const data = await res.json()
-      return Array.isArray(data?.sessions)
-        ? data.sessions
-        : Array.isArray(data)
-          ? data
-          : []
-    },
-    staleTime: 10_000,
-  })
+  const sessionsQuery = useSessions()
   const sessions: Array<SessionMeta> = sessionsQuery.data ?? []
 
   // Current session title

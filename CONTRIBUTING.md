@@ -50,3 +50,8 @@ See `.env.example` for all options. Key ones:
 - **Describe what you changed** — clear PR title + description
 - **No secrets** — never commit API keys, tokens, or passwords
 - **Follow existing patterns** — match the code style you see
+
+## State conventions
+
+- New shared client state goes in a zustand store under `src/stores/` with a hook wrapper under `src/hooks/` (see `use-chat-settings.ts`).
+- Server-derived state uses one shared query hook per resource instead of repeating `useQuery` definitions (pattern: `src/hooks/use-sessions.ts`).
