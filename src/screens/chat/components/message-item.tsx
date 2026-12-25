@@ -24,7 +24,7 @@ import {
   selectChatProfileDisplayName,
   useChatSettingsStore,
 } from '@/hooks/use-chat-settings'
-import { cn } from '@/lib/utils'
+import { cn, readPercent as readPercentValue } from '@/lib/utils'
 
 const WORDS_PER_TICK = 4
 const TICK_INTERVAL_MS = 50
@@ -545,7 +545,7 @@ function readNumber(value: unknown): number | null {
 }
 
 function readPercent(value: unknown): number | null {
-  const numeric = readNumber(value)
+  const numeric = readPercentValue(value)
   if (numeric === null) return null
   return Math.max(0, Math.min(numeric, 100))
 }

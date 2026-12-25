@@ -11,6 +11,7 @@ import {
   WifiOffIcon,
 } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
+import { formatRelativeTime as formatRelativeTimeMs } from '@/screens/dashboard/lib/formatters'
 import {
   useCrewStatus,
   getOnlineStatus,
@@ -39,14 +40,7 @@ function formatCost(n: number | null): string {
 
 function formatRelativeTime(unixSeconds: number | null): string {
   if (!unixSeconds) return 'Never'
-  const diffMs = Date.now() - unixSeconds * 1000
-  const diffMins = Math.floor(diffMs / 60_000)
-  if (diffMins < 1) return 'Just now'
-  if (diffMins < 60) return `${diffMins}m ago`
-  const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  const diffDays = Math.floor(diffHours / 24)
-  return `${diffDays}d ago`
+  return formatRelativeTimeMs(unixSeconds * 1000, { justNowLabel: 'Just now' })
 }
 
 function formatUpdatedAgo(fetchedAt: number | null): string {

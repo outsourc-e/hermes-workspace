@@ -1,3 +1,5 @@
+import { readError as readErrorResponse } from '@/lib/utils'
+
 export const BASE_URL =
   typeof window !== 'undefined'
     ? window.location.origin
@@ -106,15 +108,11 @@ export type GatewayAgentPauseResponse = GatewayAgentActionResponse & {
 }
 
 async function readError(response: Response): Promise<string> {
-  try {
-    const payload = (await response.json()) as Record<string, unknown>
-    if (typeof payload.error === 'string') return payload.error
-    if (typeof payload.message === 'string') return payload.message
-    return JSON.stringify(payload)
-  } catch {
-    const text = await response.text().catch(() => '')
-    return text || response.statusText || 'Gateway request failed'
-  }
+  return (
+    (await readErrorResponse(response, 'Gateway request failed')) ||
+    response.statusText ||
+    'Gateway request failed'
+  )
 }
 
 function makeEndpoint(pathname: string): string {

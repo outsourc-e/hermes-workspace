@@ -263,20 +263,7 @@ export function normalizeSessions(
   })
 }
 
-export async function readError(res: Response): Promise<string> {
-  try {
-    const data = await res.json()
-    if (data?.error) return String(data.error)
-    if (data?.message) return String(data.message)
-    return JSON.stringify(data)
-  } catch {
-    try {
-      return await res.text()
-    } catch {
-      return res.statusText || 'Request failed'
-    }
-  }
-}
+export { readError } from '@/lib/utils'
 
 export const missingAuthMessage =
   'Hermes Agent connection failed. Make sure Hermes is running and HERMES_API_URL is set correctly.'

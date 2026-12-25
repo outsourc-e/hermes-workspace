@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readPercent } from '@/lib/utils'
 
 const POLL_MS = 15_000
 const STORAGE_KEY = 'hermes-ctx-alert'
@@ -55,15 +56,6 @@ function saveStoredState(state: StoredState) {
   }
 }
 
-function readPercent(value: unknown): number {
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  if (typeof value === 'string') {
-    const parsed = Number(value)
-    if (Number.isFinite(parsed)) return parsed
-  }
-  return 0
-}
-
 export function useContextAlert(): {
   alertOpen: boolean
   alertThreshold: number
@@ -89,7 +81,7 @@ export function useContextAlert(): {
       }
       if (!data?.ok) return
 
-      const currentPercent = readPercent(data.contextPercent)
+      const currentPercent = readPercent(data.contextPercent) ?? 0
       setAlertPercent(currentPercent)
 
       if (typeof window === 'undefined') return

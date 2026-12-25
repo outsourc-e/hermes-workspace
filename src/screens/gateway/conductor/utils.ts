@@ -1,4 +1,5 @@
 // Pure helpers/types extracted from conductor.tsx (behavior-preserving).
+import { formatModelName, formatRelativeTime as formatRelativeTimeMs } from '@/screens/dashboard/lib/formatters'
 import type { GatewaySession } from '@/lib/gateway-api'
 
 export type FileBrowserEntry = {
@@ -165,13 +166,12 @@ export function getProviderLabel(provider: string | null | undefined): string {
 
 export function getModelDisplayName(model: AvailableModel | undefined, modelId: string | null | undefined): string {
   if (!modelId) return 'Default (auto)'
-  return model?.name?.trim() || model?.id?.trim() || modelId
+  return formatModelName(model?.name?.trim() || model?.id?.trim() || modelId, { style: 'raw' })
 }
 
 export function getShortModelName(model: string | null | undefined): string {
   if (!model) return 'Unknown'
-  const parts = model.split('/')
-  return parts[parts.length - 1] || model
+  return formatModelName(model, { style: 'short' })
 }
 
 export function truncateContinuationText(text: string, limit = 500): string {
@@ -184,13 +184,12 @@ export function formatRelativeTime(value: string | null | undefined, now: number
   if (!value) return 'just now'
   const ms = new Date(value).getTime()
   if (!Number.isFinite(ms)) return 'just now'
-  const diffSeconds = Math.max(0, Math.floor((now - ms) / 1000))
-  if (diffSeconds < 10) return 'just now'
-  if (diffSeconds < 60) return `${diffSeconds}s ago`
-  const diffMinutes = Math.floor(diffSeconds / 60)
-  if (diffMinutes < 60) return `${diffMinutes}m ago`
-  const diffHours = Math.floor(diffMinutes / 60)
-  return `${diffHours}h ago`
+  return formatRelativeTimeMs(ms, {
+    now,
+    justNowSeconds: 10,
+    secondsAgo: true,
+    maxUnit: 'hour',
+  })
 }
 
 export function formatDurationRange(startIso: string | null | undefined, endIso: string | null | undefined, now: number): string {

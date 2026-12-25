@@ -16,8 +16,35 @@
  *   "delivery-mirror"            → "Mirror"
  *   "kimi-k2.5"                  → "Kimi K2.5"
  */
-export function formatModelName(raw: string): string {
+export type FormatModelNameOptions = {
+  /**
+   * "pretty" (default) humanizes known model families, "short" strips the
+   * provider prefix, "title" strips it and title-cases words, "raw" returns
+   * the input unchanged.
+   */
+  style?: 'pretty' | 'short' | 'title' | 'raw'
+}
+
+export function formatModelName(
+  raw: string,
+  options: FormatModelNameOptions = {},
+): string {
   if (!raw) return '—'
+  const { style = 'pretty' } = options
+  if (style === 'raw') return raw
+  if (style === 'short') {
+    const parts = raw.split('/')
+    return parts[parts.length - 1] || raw
+  }
+  if (style === 'title') {
+    const parts = raw.split('/')
+    const name = parts[parts.length - 1]
+    return name
+      .replace(/-/g, ' ')
+      .split(' ')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ')
+  }
 
   // Strip provider prefix: "anthropic/claude-opus-4-6" → "claude-opus-4-6"
   // Handle nested paths like "openrouter/google/gemini-2.5-flash" → "gemini-2.5-flash"
@@ -81,15 +108,39 @@ export function formatModelName(raw: string): string {
  *   (now - 3h)    → "3h ago"
  *   (now - 2d)    → "2d ago"
  */
-export function formatRelativeTime(timestampMs: number): string {
-  if (!timestampMs || timestampMs <= 0) return 'just now'
-  const diffMs = Math.max(0, Date.now() - timestampMs)
+export type FormatRelativeTimeOptions = {
+  /** Reference time in ms (default Date.now()). */
+  now?: number
+  /** Show "Ns ago" for the sub-minute range instead of the just-now label. */
+  secondsAgo?: boolean
+  /** Seconds below which the just-now label is shown (default 60). */
+  justNowSeconds?: number
+  /** Label for sub-threshold or missing timestamps (default "just now"). */
+  justNowLabel?: string
+  /** Stop at hours instead of rolling over to days. */
+  maxUnit?: 'hour' | 'day'
+}
+
+export function formatRelativeTime(
+  timestampMs: number,
+  options: FormatRelativeTimeOptions = {},
+): string {
+  const {
+    now = Date.now(),
+    secondsAgo = false,
+    justNowSeconds = 60,
+    justNowLabel = 'just now',
+    maxUnit = 'day',
+  } = options
+  if (!timestampMs || timestampMs <= 0) return justNowLabel
+  const diffMs = Math.max(0, now - timestampMs)
   const seconds = Math.floor(diffMs / 1000)
-  if (seconds < 60) return 'just now'
+  if (seconds < justNowSeconds) return justNowLabel
+  if (seconds < 60) return secondsAgo ? `${seconds}s ago` : justNowLabel
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
+  if (maxUnit === 'hour' || hours < 24) return `${hours}h ago`
   return `${Math.floor(hours / 24)}d ago`
 }
 

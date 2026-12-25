@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -16,6 +16,7 @@ import { OfficeView } from './components/office-view'
 import type { AgentWorkingRow } from './components/agents-working-panel'
 import { type GatewaySession } from '@/lib/gateway-api'
 import { cn } from '@/lib/utils'
+import { THEME_STYLE } from '@/lib/theme-style'
 import {
   AvailableModel,
   ConductorPhase,
@@ -45,30 +46,6 @@ import {
   truncateContinuationText,
 } from './conductor/utils'
 import { type MissionHistoryEntry, type MissionHistoryWorkerDetail, useConductorGateway } from './hooks/use-conductor-gateway'
-
-const THEME_STYLE: CSSProperties = {
-  ['--theme-bg' as string]: 'var(--color-surface)',
-  ['--theme-card' as string]: 'var(--color-primary-50)',
-  ['--theme-card2' as string]: 'var(--color-primary-100)',
-  ['--theme-border' as string]: 'var(--color-primary-200)',
-  ['--theme-border2' as string]: 'var(--color-primary-400)',
-  ['--theme-text' as string]: 'var(--color-ink)',
-  ['--theme-muted' as string]: 'var(--color-primary-700)',
-  ['--theme-muted-2' as string]: 'var(--color-primary-600)',
-  ['--theme-accent' as string]: 'var(--color-accent-500)',
-  ['--theme-accent-strong' as string]: 'var(--color-accent-600)',
-  ['--theme-accent-soft' as string]: 'color-mix(in srgb, var(--color-accent-500) 12%, transparent)',
-  ['--theme-accent-soft-strong' as string]: 'color-mix(in srgb, var(--color-accent-500) 18%, transparent)',
-  ['--theme-shadow' as string]: 'color-mix(in srgb, var(--color-primary-950) 14%, transparent)',
-  ['--theme-danger' as string]: 'var(--color-red-600, #dc2626)',
-  ['--theme-danger-soft' as string]: 'color-mix(in srgb, var(--theme-danger) 12%, transparent)',
-  ['--theme-danger-soft-strong' as string]: 'color-mix(in srgb, var(--theme-danger) 18%, transparent)',
-  ['--theme-danger-border' as string]: 'color-mix(in srgb, var(--theme-danger) 35%, white)',
-  ['--theme-warning' as string]: 'var(--color-amber-600, #d97706)',
-  ['--theme-warning-soft' as string]: 'color-mix(in srgb, var(--theme-warning) 12%, transparent)',
-  ['--theme-warning-soft-strong' as string]: 'color-mix(in srgb, var(--theme-warning) 18%, transparent)',
-  ['--theme-warning-border' as string]: 'color-mix(in srgb, var(--theme-warning) 35%, white)',
-}
 
 const QUICK_ACTIONS: Array<{
   id: QuickActionId

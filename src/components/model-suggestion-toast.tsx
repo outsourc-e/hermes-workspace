@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { formatModelName } from '@/screens/dashboard/lib/formatters'
 
 type ModelSuggestionToastProps = {
   suggestedModel: string
@@ -79,14 +80,5 @@ export function ModelSuggestionToast({
 }
 
 function getModelDisplayName(modelId: string): string {
-  // Extract readable name from model ID
-  const parts = modelId.split('/')
-  const name = parts[parts.length - 1]
-
-  // Capitalize and format
-  return name
-    .replace(/-/g, ' ')
-    .split(' ')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
+  return modelId ? formatModelName(modelId, { style: 'title' }) : ''
 }

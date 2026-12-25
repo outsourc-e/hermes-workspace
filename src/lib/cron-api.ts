@@ -1,3 +1,4 @@
+import { readError as readErrorResponse } from '@/lib/utils'
 import type {
   CronJob,
   CronRun,
@@ -207,15 +208,9 @@ function friendlyError(raw: string): string {
 }
 
 async function readError(response: Response): Promise<string> {
-  try {
-    const payload = (await response.json()) as Record<string, unknown>
-    if (typeof payload.error === 'string') return friendlyError(payload.error)
-    if (typeof payload.message === 'string') return friendlyError(payload.message)
-    return JSON.stringify(payload)
-  } catch {
-    const text = await response.text().catch(() => '')
-    return friendlyError(text || response.statusText || 'Request failed')
-  }
+  return friendlyError(
+    (await readErrorResponse(response)) || response.statusText,
+  )
 }
 
 function readPayloadErrorMessage(payload: unknown): string | null {

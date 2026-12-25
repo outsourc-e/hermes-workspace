@@ -1,16 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { formatRelativeTime as formatRelativeTimeMs } from '@/screens/dashboard/lib/formatters'
 import type { HubTask } from './task-board'
 
 function formatRelativeTime(ts: number): string {
-  const diffMs = Math.max(0, Date.now() - ts)
-  const seconds = Math.floor(diffMs / 1000)
-  if (seconds < 60) return `${seconds}s ago`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  return `${Math.floor(hours / 24)}d ago`
+  return formatRelativeTimeMs(ts, { justNowSeconds: 0, secondsAgo: true })
 }
 
 // Presets shown in Agent Hub. 'auto' uses gateway default.
