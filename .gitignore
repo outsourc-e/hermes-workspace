@@ -151,6 +151,11 @@ ops/backups/
 ops/run/*
 !ops/run/b*/
 !ops/run/r7*/
+# runtime data snapshots stay local even inside the tracked b*/r7* backup dirs
+# (rollback scripts/plists/prompts are the record; db/jobs/sync state is not)
+ops/run/**/*.db*
+ops/run/**/jobs.json*
+ops/run/**/buzz-kanban-sync.json
 # ops runtime state: the snapshot/delta store is rebuilt from the web and must
 # never be committed (it would make every clone look "already seen")
 ops/state/
