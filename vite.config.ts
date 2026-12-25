@@ -1,8 +1,7 @@
 import { URL, fileURLToPath } from 'node:url'
-import { execSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
-import net from 'node:net'
 import { resolve, dirname } from 'node:path'
 import os from 'node:os'
 import { startLocalAI } from './src/server/local-ai-launcher'
@@ -209,204 +208,6 @@ const config = defineConfig(({ mode, command }) => {
     )
   }
 
-  let workspaceDaemonStarted = false
-  let workspaceDaemonStarting = false
-  let workspaceDaemonShuttingDown = false
-  let workspaceDaemonRestarting = false
-  let workspaceDaemonChild: ChildProcess | null = null
-  let workspaceDaemonRetryCount = 0
-  const workspaceDaemonPort = '3099'
-  const daemonCwd = resolve('workspace-daemon')
-  const daemonSrcEntry = resolve('workspace-daemon/src/server.ts')
-  const daemonDistEntry = resolve('workspace-daemon/dist/server.js')
-  const workspaceDaemonDbPath = resolve(
-    'workspace-daemon/.workspaces/workspace.db',
-  )
-
-  const getWorkspaceDaemonDelayMs = (attempt: number) =>
-    Math.min(1000 * 2 ** Math.max(attempt - 1, 0), 30000)
-
-  const startWorkspaceDaemon = () => {
-    if (workspaceDaemonShuttingDown) return
-    if (workspaceDaemonStarted || workspaceDaemonStarting) return
-
-    const spawnCommand = existsSync(daemonSrcEntry)
-      ? {
-          commandName: 'npx',
-          args: ['tsx', 'watch', 'src/server.ts'],
-          options: {
-            cwd: daemonCwd,
-            env: {
-              ...process.env,
-              PORT: workspaceDaemonPort,
-              DB_PATH: workspaceDaemonDbPath,
-              ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ?? '',
-            },
-            stdio: 'inherit' as const,
-          },
-        }
-      : existsSync(daemonDistEntry)
-        ? {
-            commandName: 'node',
-            args: ['dist/server.js'],
-            options: {
-              cwd: daemonCwd,
-              env: {
-                ...process.env,
-                PORT: workspaceDaemonPort,
-                DB_PATH: workspaceDaemonDbPath,
-                ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY ?? '',
-              },
-              stdio: 'inherit' as const,
-            },
-          }
-        : null
-
-    if (!spawnCommand) {
-      workspaceDaemonStarting = false
-      console.error('[workspace-daemon] no server entry found to spawn.')
-      return
-    }
-
-    workspaceDaemonStarted = true
-    workspaceDaemonStarting = false
-    const child = spawn(
-      spawnCommand.commandName,
-      spawnCommand.args,
-      spawnCommand.options,
-    )
-    workspaceDaemonChild = child
-
-    child.on('exit', (code) => {
-      if (workspaceDaemonChild === child) {
-        workspaceDaemonChild = null
-      }
-
-      if (workspaceDaemonShuttingDown || workspaceDaemonRestarting) {
-        workspaceDaemonStarted = false
-        workspaceDaemonStarting = false
-        return
-      }
-
-      if (code === 0) {
-        workspaceDaemonStarted = false
-        workspaceDaemonStarting = false
-        return
-      }
-
-      if (workspaceDaemonRetryCount >= 20) {
-        workspaceDaemonStarted = false
-        workspaceDaemonStarting = false
-        console.error(
-          `[workspace-daemon] crashed with code ${code ?? 'unknown'}; max restart attempts reached.`,
-        )
-        return
-      }
-
-      workspaceDaemonRetryCount += 1
-      const delayMs = getWorkspaceDaemonDelayMs(workspaceDaemonRetryCount)
-      console.error(
-        `[workspace-daemon] crashed with code ${code ?? 'unknown'}; restarting in ${Math.round(
-          delayMs / 1000,
-        )}s (${workspaceDaemonRetryCount}/20).`,
-      )
-
-      workspaceDaemonStarting = true
-      workspaceDaemonStarted = false
-      setTimeout(() => {
-        startWorkspaceDaemon()
-      }, delayMs)
-    })
-
-    child.on('error', (error) => {
-      console.error(`[workspace-daemon] failed to spawn: ${error.message}`)
-    })
-  }
-
-  const stopWorkspaceDaemon = async () => {
-    const child = workspaceDaemonChild
-    if (!child) {
-      workspaceDaemonStarted = false
-      workspaceDaemonStarting = false
-      return
-    }
-
-    workspaceDaemonRestarting = true
-
-    await new Promise<void>((resolve) => {
-      const exitTimer = setTimeout(() => {
-        if (!child.killed && child.pid) {
-          try {
-            process.kill(child.pid, 'SIGKILL')
-          } catch {
-            // ignore
-          }
-        }
-      }, 5000)
-
-      child.once('exit', () => {
-        clearTimeout(exitTimer)
-        resolve()
-      })
-
-      if (child.pid) {
-        try {
-          process.kill(child.pid, 'SIGTERM')
-        } catch {
-          clearTimeout(exitTimer)
-          resolve()
-        }
-      } else {
-        clearTimeout(exitTimer)
-        resolve()
-      }
-    })
-
-    workspaceDaemonStarted = false
-    workspaceDaemonStarting = false
-    workspaceDaemonRestarting = false
-  }
-
-  const restartWorkspaceDaemon = async () => {
-    workspaceDaemonRetryCount = 0
-    await stopWorkspaceDaemon()
-    workspaceDaemonStarted = false
-    workspaceDaemonStarting = false
-    startWorkspaceDaemon()
-  }
-
-  const isPortInUse = (port: number) =>
-    new Promise<boolean>((resolvePortCheck) => {
-      const socket = net.createConnection({ port, host: '127.0.0.1' })
-      socket.once('connect', () => {
-        socket.destroy()
-        resolvePortCheck(true)
-      })
-      socket.once('error', () => resolvePortCheck(false))
-    })
-
-  const hasHealthyWorkspaceDaemon = async () => {
-    try {
-      const response = await fetch(
-        `http://127.0.0.1:${workspaceDaemonPort}/api/workspace/version`,
-        {
-          signal: AbortSignal.timeout(2000),
-        },
-      )
-      return response.ok
-    } catch {
-      return false
-    }
-  }
-
-  // Allow access from Tailscale, LAN, or custom domains via env var
-  // e.g. HERMES_ALLOWED_HOSTS=my-server.tail1234.ts.net,192.168.1.50
-  const _allowedHosts: string[] | true = env.HERMES_ALLOWED_HOSTS?.trim()
-    ? env
-        .HERMES_ALLOWED_HOSTS!.split(',')
-        .map((h) => h.trim())
-        .filter(Boolean)
-    : ['.ts.net'] // allow all Tailscale hostnames by default
   let proxyTarget = 'http://127.0.0.1:18789'
 
   try {
@@ -434,16 +235,12 @@ const config = defineConfig(({ mode, command }) => {
       external: [
         'playwright',
         'playwright-core',
-        'playwright-extra',
-        'puppeteer-extra-plugin-stealth',
       ],
     },
     optimizeDeps: {
       exclude: [
         'playwright',
         'playwright-core',
-        'playwright-extra',
-        'puppeteer-extra-plugin-stealth',
       ],
     },
     server: {
@@ -583,39 +380,7 @@ const config = defineConfig(({ mode, command }) => {
               return
             }
 
-            if (
-              req.method !== 'POST' ||
-              requestPath !== '/api/workspace/daemon/restart'
-            ) {
-              next()
-              return
-            }
-
-            try {
-              await restartWorkspaceDaemon()
-              res.statusCode = 200
-              res.setHeader('content-type', 'application/json')
-              res.end(JSON.stringify({ ok: true }))
-            } catch (error) {
-              res.statusCode = 500
-              res.setHeader('content-type', 'application/json')
-              res.end(
-                JSON.stringify({
-                  error:
-                    error instanceof Error ? error.message : 'Internal error',
-                }),
-              )
-            }
-          })
-
-          server.httpServer?.on('close', () => {
-            workspaceDaemonShuttingDown = true
-            workspaceDaemonStarted = false
-            workspaceDaemonStarting = false
-            if (workspaceDaemonChild) {
-              workspaceDaemonChild.kill()
-              workspaceDaemonChild = null
-            }
+            next()
           })
 
           // Auto-start hermes-agent when dev server launches
@@ -638,40 +403,6 @@ const config = defineConfig(({ mode, command }) => {
             }
           })
 
-          if (
-            command !== 'serve' ||
-            workspaceDaemonStarted ||
-            workspaceDaemonStarting
-          )
-            return
-
-          workspaceDaemonStarting = true
-          void (async () => {
-            const running = await isPortInUse(Number(workspaceDaemonPort))
-            if (workspaceDaemonStarted) {
-              workspaceDaemonStarting = false
-              return
-            }
-
-            if (running) {
-              const healthy = await hasHealthyWorkspaceDaemon()
-              if (healthy) {
-                workspaceDaemonStarting = false
-                console.log('[workspace-daemon] Reusing existing daemon')
-                return
-              }
-
-              try {
-                execSync(
-                  `lsof -ti:${workspaceDaemonPort} | xargs kill -9 2>/dev/null || true`,
-                )
-              } catch {
-                // ignore stale cleanup failures and continue with a fresh spawn
-              }
-            }
-
-            startWorkspaceDaemon()
-          })()
         },
       },
       // Client-only: replace process.env references in client bundles

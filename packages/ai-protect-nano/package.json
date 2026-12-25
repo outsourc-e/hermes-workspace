@@ -6,8 +6,10 @@
   "dependencies": {
     "@ai-protect/shared": "workspace:*",
     "@ai-protect/core": "workspace:*",
-    "@types/dom-chromium-ai": "^0.0.11",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/dom-chromium-ai": "^0.0.11"
   },
   "exports": {
     ".": "./src/index.ts",

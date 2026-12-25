@@ -20,7 +20,7 @@ beforeEach(() => {
 
 describe('fetchSessions', () => {
   it('returns sessions payload on same-origin endpoint', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ sessions: [{ key: 'a' }] }))
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ sessions: [{ key: 'a' }] }))
     vi.stubGlobal('fetch', fetchMock)
     const res = await fetchSessions()
     expect(fetchMock.mock.calls[0][0]).toContain('/api/sessions')
@@ -35,7 +35,7 @@ describe('fetchSessions', () => {
 
 describe('fetchSessionHistory', () => {
   it('encodes key + limit params and never throws', async () => {
-    const fetchMock = vi.fn(async () =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({ ok: true, messages: [{ role: 'assistant', text: 'hi' }] }),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -74,7 +74,7 @@ describe('fetchSessionStatus', () => {
 
 describe('sendToSession', () => {
   it('POSTs sessionKey + message as JSON', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ ok: true }))
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }))
     vi.stubGlobal('fetch', fetchMock)
     await sendToSession('agent:main:ops-sage', 'Run your primary task now')
     const [url, init] = fetchMock.mock.calls[0]

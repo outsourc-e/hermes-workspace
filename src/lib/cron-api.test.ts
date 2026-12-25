@@ -92,7 +92,7 @@ describe('mutations', () => {
   })
 
   it('runCronJobIfDue POSTs action=run-if-due', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ ok: true }))
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true }))
     vi.stubGlobal('fetch', fetchMock)
     await runCronJobIfDue('abc')
     expect(fetchMock.mock.calls[0][0]).toContain('action=run-if-due')
@@ -111,13 +111,13 @@ describe('mutations', () => {
   })
 
   it('upsertCronJob POSTs without jobId and PATCHes with jobId', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({ ok: true, jobId: 'n1' }))
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ ok: true, jobId: 'n1' }))
     vi.stubGlobal('fetch', fetchMock)
     await upsertCronJob({ name: 'ops:sage:x', schedule: '* * * * *', enabled: true })
-    expect(fetchMock.mock.calls[0][1].method).toBe('POST')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST')
     await upsertCronJob({ jobId: 'j1', name: 'n', schedule: '* * * * *', enabled: false })
     expect(fetchMock.mock.calls[1][0]).toBe('/api/hermes-jobs/j1')
-    expect(fetchMock.mock.calls[1][1].method).toBe('PATCH')
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('PATCH')
   })
 
   it('deleteCronJob DELETEs encoded id', async () => {
