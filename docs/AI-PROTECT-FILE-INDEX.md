@@ -86,10 +86,8 @@
 - [scripts/check-nano.mjs](file:///Users/andreasnahrgang/hermes-workspace/scripts/check-nano.mjs) — `check-nano.mjs:1` `pnpm nano:check`
 - [scripts/check-nano-live.mjs](file:///Users/andreasnahrgang/hermes-workspace/scripts/check-nano-live.mjs) — `check-nano-live.mjs:1`
 - [scripts/launch-chrome-nano.sh](file:///Users/andreasnahrgang/hermes-workspace/scripts/launch-chrome-nano.sh) — `launch-chrome-nano.sh:1` `pnpm nano:launch` + `9222` for Antigravity
-- [scripts/sbom.mjs](file:///Users/andreasnahrgang/hermes-workspace/scripts/sbom.mjs) — `sbom.mjs:1` CycloneDX 1.5
 
-## SBOMs & Coverage
-- CycloneDX 1.5 SBOMs are generated, gitignored outputs of `pnpm sbom` (`scripts/sbom.mjs`)
+## Coverage
 - [coverage/index.html](file:///Users/andreasnahrgang/hermes-workspace/coverage/index.html) — after `pnpm exec vitest run --coverage`
 
 ## How to use (Antigravity / VS Code / Cursor)

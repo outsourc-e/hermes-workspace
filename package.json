@@ -6,6 +6,10 @@
   "license": "MIT",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "NODE_OPTIONS=\"--max-old-space-size=2048\" vite dev",
     "build": "vite build",
@@ -26,7 +30,6 @@
     "nano:launch": "bash scripts/launch-chrome-nano.sh",
     "nano:check:live": "node --loader tsx scripts/check-nano-live.mjs 2>&1 || echo 'Run in Chrome with flags: chrome://on-device-internals must show available'",
     "dev:chrome": "bash scripts/launch-chrome-nano.sh",
-    "sbom": "node scripts/sbom.mjs",
     "extension:build": "node apps/extension/build.mjs",
     "smoke:managed": "node scripts/managed-companion-smoke.mjs",
     "smoke:operations": "node scripts/operations-smoke.mjs",

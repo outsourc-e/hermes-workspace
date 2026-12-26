@@ -9,8 +9,7 @@ pnpm install
 pnpm exec tsc --noEmit --skipLibCheck   # should be 0 errors for ai-protect.*
 pnpm test                               # 22+ tests, 0 failed for ai-protect
 pnpm test:unit                          # unit only
-pnpm exec vitest run --coverage         # coverage report ./coverage (thresholds 80/70/60)
-ls sbom*.cyclonedx.json                 # deck p10 Transparente Lieferkette
+pnpm exec vitest run --coverage         # coverage report ./coverage (package-scoped)
 ```
 
 ### Packages
@@ -37,7 +36,6 @@ ls sbom*.cyclonedx.json                 # deck p10 Transparente Lieferkette
 See `docs/archive/plans/002-ai-protect-gemini-nano.md` §5: PDF 5-step Flair-NER → 3-step Nano (exact trie + Nano fuzzy + streaming rehydrator). DevTools hooks: Issues `AI Governance` group, Network `ai-protect: substituted`, Application WebMCP.
 
 ### Scripts
-- `pnpm sbom` / `node scripts/sbom.mjs` — CycloneDX 1.5 duplicate for KRITIS (stub checked, real via `npx @cyclonedx/cyclonedx-npm`)
 - `pnpm test:all -- --coverage` — CI gate
 
 ### IDEs

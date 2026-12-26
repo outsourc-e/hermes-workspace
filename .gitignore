@@ -162,3 +162,7 @@ ops/state/
 # ops secrets — never commit
 ops/secrets/
 temp_*.py
+
+# Playwright outputs
+playwright-report/
+test-results/

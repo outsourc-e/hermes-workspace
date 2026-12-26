@@ -242,16 +242,15 @@ green "  Install complete!"
 bold "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 cat <<EOF
 
-Next steps (two terminals):
+Next steps (one terminal):
 
-  1) Start the Hermes gateway:
-       hermes gateway run
-     (first run may prompt for hermes setup)
-
-  2) Start the workspace UI:
+  1) Start the workspace UI:
        cd $INSTALL_DIR && pnpm dev
+     (auto-starts the Hermes gateway when one is installed and none is
+      already running; set HERMES_AGENT_SKIP_AUTO_START=true to manage
+      the gateway yourself)
 
-  3) Open http://localhost:3001
+  2) Open http://localhost:3001
 
 If the gateway was already running before this install,
 restart it so API_SERVER_ENABLED=true takes effect.
