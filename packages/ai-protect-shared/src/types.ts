@@ -22,7 +22,7 @@ export interface SubstitutionResult {
   map: Record<string, string>;
   /** reverse map for audit */
   reverseMap: Record<string, string>;
-  hits: Hit[];
+  hits: Array<Hit>;
   /** policy version used */
   policyHash: PolicyHash;
 }
@@ -34,22 +34,22 @@ export interface LexiconEntry {
   type: "codename" | "pricing_phrase" | "strategic" | "supplier" | "ip_phrase" | "other";
   caseSensitive?: boolean;
   /** optional lemma variants for rehydration, e.g. ["Atlas", "Atlasses"] */
-  decoyLemmas?: string[];
+  decoyLemmas?: Array<string>;
 }
 
 export interface ManagedPolicy {
-  company_secrets: LexiconEntry[];
+  company_secrets: Array<LexiconEntry>;
   /** standard PII toggles + EU AI Act mapping toggles */
   pii: {
     enabled: boolean;
-    customRules?: { label: string; pattern: string }[];
+    customRules?: Array<{ label: string; pattern: string }>;
     /** maps PII label -> placeholder, e.g. PERSON -> [PERSON_1] */
     placeholderStyle: "bracketed_index" | "custom_label";
   };
   enforcement: {
     forceInstall: boolean;
     antiTamperDevToolsBlock: boolean;
-    allowedLLMDomains: string[]; // chatgpt.com, claude.ai, etc.
+    allowedLLMDomains: Array<string>; // chatgpt.com, claude.ai, etc.
   };
   version: string;
   policyHash: PolicyHash;

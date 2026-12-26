@@ -8,8 +8,8 @@ import {
   unregisterActiveSendRun,
 } from '../../server/send-run-tracker'
 import { getChatMode } from '../../server/gateway-capabilities'
-import { ensureLocalSession, appendLocalMessage, getLocalMessages, touchLocalSession } from '../../server/local-session-store'
-import { getLocalProviderDef, getDiscoveredModels } from '../../server/local-provider-discovery'
+import { appendLocalMessage, ensureLocalSession, getLocalMessages, touchLocalSession } from '../../server/local-session-store'
+import { getDiscoveredModels, getLocalProviderDef } from '../../server/local-provider-discovery'
 import {
   
   
@@ -25,16 +25,16 @@ import {
   streamChat,
 } from '../../server/hermes-api'
 import {
-  normalizeAttachments,
   buildMultimodalContent,
   getChatMessage,
-  normalizePortableHistory,
-  normalizeHermesErrorMessage,
-  readString,
-  getToolName,
-  getToolCallId,
   getToolArgs,
+  getToolCallId,
+  getToolName,
   getToolResultPreview,
+  normalizeAttachments,
+  normalizeHermesErrorMessage,
+  normalizePortableHistory,
+  readString,
 } from '../../server/send-stream-helpers'
 import type {OpenAICompatMessage} from '../../server/openai-compat-api';
 // Hermes agent runs can take 5+ minutes with complex tool chains

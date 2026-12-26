@@ -3,12 +3,12 @@
  * Normalized NFKC lower unless caseSensitive. Longest-first ranking.
  * No deps, sync, <1ms for ~2k entries.
  */
-import type { LexiconEntry, Hit } from "@ai-protect/shared";
+import type { Hit, LexiconEntry } from "@ai-protect/shared";
 
 interface Node {
   next: Map<string, Node>;
   fail: Node | null;
-  output: LexiconEntry[];
+  output: Array<LexiconEntry>;
 }
 
 function normalize(s: string, caseSensitive: boolean) {
@@ -18,9 +18,9 @@ function normalize(s: string, caseSensitive: boolean) {
 
 export class CompanySecretsTrie {
   private root: Node = { next: new Map(), fail: null, output: [] };
-  private entries: LexiconEntry[];
+  private entries: Array<LexiconEntry>;
 
-  constructor(entries: LexiconEntry[]) {
+  constructor(entries: Array<LexiconEntry>) {
     this.entries = [...entries].sort((a, b) => b.secret.length - a.secret.length);
     for (const e of this.entries) this.insert(e);
     this.buildFail();
@@ -37,7 +37,7 @@ export class CompanySecretsTrie {
   }
 
   private buildFail() {
-    const queue: Node[] = [];
+    const queue: Array<Node> = [];
     for (const child of this.root.next.values()) {
       child.fail = this.root;
       queue.push(child);
@@ -55,8 +55,8 @@ export class CompanySecretsTrie {
   }
 
   /** Returns hits with start/end in original text indices (normalized length may differ — we map via scanning). */
-  search(text: string): Hit[] {
-    const hits: Hit[] = [];
+  search(text: string): Array<Hit> {
+    const hits: Array<Hit> = [];
     // We scan normalized view but need to map indices: simplistic — normalize lowercased view length usually same for ASCII; for full correctness we could track mapping. Good enough for v0.
     const lower = text.normalize("NFKC").toLowerCase();
     let node: Node = this.root;
@@ -79,7 +79,7 @@ export class CompanySecretsTrie {
     }
     // Deduplicate to longest non-overlapping: sort by start asc, length desc, greedy pick
     hits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
-    const picked: Hit[] = [];
+    const picked: Array<Hit> = [];
     let lastEnd = -1;
     for (const h of hits) {
       if (h.start >= lastEnd) {

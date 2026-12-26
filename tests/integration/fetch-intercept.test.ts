@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Integration: content fetch monkey-patch (uses jsdom from vitest env)
  * Simulates openai fetch body contains secret → decoy in egress wire.

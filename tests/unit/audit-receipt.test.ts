@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildAuditReceipt } from "@ai-protect/core/audit";
 
 describe("audit receipt — NIS2 revisionssicher p10, no raw", () => {

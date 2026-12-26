@@ -1,10 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { substituteExact } from "@ai-protect/core/substitute";
 
 describe("perf budget exact (deck 14.5TB replay) — tuned for M2 Max 64GB", () => {
   it("p95 < 1.0ms on M2 Max (was <2ms generic) + p50 < 0.5ms", () => {
     const lex = Array.from({ length: 50 }, (_, i) => ({ id: `CS_${300 + i}`, secret: `Secret${i}_phrase_longer`, decoy: `Decoy${i}_phrase_longer`, type: "other" as const }));
-    const times: number[] = [];
+    const times: Array<number> = [];
     // warmup JIT
     for (let i = 0; i < 200; i++) substituteExact(`Hello Secret5_phrase_longer and max.mueller@example.com and Secret19_phrase_longer`, { policyHash: "h", lexicon: lex });
     for (let i = 0; i < 5000; i++) {

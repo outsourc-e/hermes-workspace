@@ -3,17 +3,17 @@
  * Handles availability, download progress, session lifecycle, structured output,
  * fallback to regex-only when unavailable.
  */
-import { HIT_SCHEMA } from "./structured-schemas.js";
-import type { LexiconEntry, Hit } from "@ai-protect/shared";
 import { NanoHitResponseSchema } from "@ai-protect/shared";
+import { HIT_SCHEMA } from "./structured-schemas.js";
+import type { Hit, LexiconEntry } from "@ai-protect/shared";
 
 // ambient LanguageModel from @types/dom-chromium-ai (no redeclare)
 
 export interface NanoOptions {
-  expectedLanguages?: string[]; // default ["de","en"]
+  expectedLanguages?: Array<string>; // default ["de","en"]
   samplingMode?: string; // default most-predictable
   systemPrompt?: string;
-  lexicon?: LexiconEntry[];
+  lexicon?: Array<LexiconEntry>;
 }
 
 const DEFAULT_SYSTEM = `Du bist AI-Protect DACH KRITIS-NER. Aufgabe: Mappe Textstellen auf Lexikon-IDs (company_secrets KD, Lieferant, Preisphrase) und Standard-PII. Antworte NUR als JSON gemäß Schema. Gib niemals Klartext-Geheimnisse zurück. Nutze Confidence 0..1.`;
@@ -59,13 +59,13 @@ export async function createSession(opts: NanoOptions = {}, onProgress?: (p: num
 export async function detectWithNano(
   session: any,
   text: string,
-  lexicon: LexiconEntry[],
-): Promise<{ hits: Hit[]; riskTier?: string }> {
+  lexicon: Array<LexiconEntry>,
+): Promise<{ hits: Array<Hit>; riskTier?: string }> {
   const prompt = `Text: """${text}"""\nAufgabe: Erkenne Lexikon-Treffer (auch Varianten, Groß/Kleinschreibung, Bindestrich) und Standard-PII.`;
   const raw: string = await session.prompt(prompt, { responseConstraint: HIT_SCHEMA as any });
   const parsed = JSON.parse(raw);
   const validated = NanoHitResponseSchema.parse(parsed);
-  const hits: Hit[] = validated.hits.map((h) => ({
+  const hits: Array<Hit> = validated.hits.map((h) => ({
     id: h.lexId,
     surface: h.surface,
     start: h.start,

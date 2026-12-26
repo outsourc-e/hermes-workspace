@@ -1,10 +1,10 @@
-import type { Hit, LexiconEntry, PolicyHash, SubstitutionResult } from "@ai-protect/shared";
 import { CompanySecretsTrie } from "./aho-corasick.js";
 import { DEFAULT_PII_PATTERNS } from "./pii-patterns.js";
+import type { Hit, LexiconEntry, PolicyHash, SubstitutionResult } from "@ai-protect/shared";
 
 export interface SubstituteOptions {
   policyHash: PolicyHash;
-  lexicon: LexiconEntry[];
+  lexicon: Array<LexiconEntry>;
   piiPatterns?: typeof DEFAULT_PII_PATTERNS;
   /** placeholder style for PII (deck p9: [PERSON_1]) */
   piiCounters?: Record<string, number>;
@@ -20,12 +20,12 @@ export function substituteExact(text: string, opts: SubstituteOptions): Substitu
   const trie = new CompanySecretsTrie(lexicon);
 
   // 1) Company secrets longest-first
-  const secretHits: Hit[] = trie.search(text);
+  const secretHits: Array<Hit> = trie.search(text);
   // Build mutable working text with offset tracking
   let working = text;
   const map: Record<string, string> = {};
   const reverseMap: Record<string, string> = {};
-  const hits: Hit[] = [];
+  const hits: Array<Hit> = [];
 
   // Apply secrets in descending start order to keep indices stable
   const sorted = [...secretHits].sort((a, b) => b.start - a.start);
@@ -42,7 +42,7 @@ export function substituteExact(text: string, opts: SubstituteOptions): Substitu
   // We keep counters per label to emit [PERSON_1], [EMAIL_2] etc.
   const counters: Record<string, number> = { ...(opts.piiCounters ?? {}) };
   // Collect regex hits on working copy before mutation
-  const piiHits: { label: string; match: string; start: number; end: number; prefix: string }[] = [];
+  const piiHits: Array<{ label: string; match: string; start: number; end: number; prefix: string }> = [];
   for (const pat of piiPatterns) {
     const re = new RegExp(pat.regex.source, pat.regex.flags.includes("g") ? pat.regex.flags : pat.regex.flags + "g");
     let m: RegExpExecArray | null;
@@ -103,7 +103,7 @@ export function wipeMap(map: Record<string, string>) {
   for (const k of Object.keys(map)) {
     // overwrite value then delete
     // @ts-ignore
-    if (typeof map[k] === "string") map[k] = "\0".repeat((map[k] as string).length);
+    if (typeof map[k] === "string") map[k] = "\0".repeat((map[k]).length);
     delete map[k];
   }
 }

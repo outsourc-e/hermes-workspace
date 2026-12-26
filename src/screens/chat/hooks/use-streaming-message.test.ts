@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 
 import { useStreamingMessage } from './use-streaming-message'
 
-function createStreamResponse(chunks: string[]): Response {
+function createStreamResponse(chunks: Array<string>): Response {
   const encoder = new TextEncoder()
   return new Response(
     new ReadableStream({

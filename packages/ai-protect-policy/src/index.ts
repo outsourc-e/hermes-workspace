@@ -1,6 +1,6 @@
+import { createHash } from "node:crypto";
 import { DEFAULT_ALLOWED_LLM_DOMAINS, ManagedPolicySchema } from "@ai-protect/shared";
 import type { ManagedPolicy, PolicyHash } from "@ai-protect/shared";
-import { createHash } from "node:crypto";
 
 export function hashPolicy(policy: Omit<ManagedPolicy, "policyHash">): PolicyHash {
   const canonical = JSON.stringify(policy, Object.keys(policy).sort());

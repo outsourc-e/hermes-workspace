@@ -1,6 +1,6 @@
 // Pure helpers/types extracted from conductor.tsx (behavior-preserving).
-import { formatModelName, formatRelativeTime as formatRelativeTimeMs } from '@/screens/dashboard/lib/formatters'
 import type { GatewaySession } from '@/lib/gateway-api'
+import { formatModelName, formatRelativeTime as formatRelativeTimeMs } from '@/screens/dashboard/lib/formatters'
 
 export type FileBrowserEntry = {
   name: string
@@ -73,7 +73,7 @@ export function extractProjectPath(text: string): string | null {
   return null
 }
 
-export function getLastAssistantMessage(messages: HistoryMessage[] | undefined): string {
+export function getLastAssistantMessage(messages: Array<HistoryMessage> | undefined): string {
   if (!Array.isArray(messages)) return ''
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
@@ -106,7 +106,7 @@ export function getParentDirectory(pathValue: string): string {
   return buildDirectoryPathFromSegments(segments.slice(0, -1))
 }
 
-export function buildDirectoryPathFromSegments(segments: string[]): string {
+export function buildDirectoryPathFromSegments(segments: Array<string>): string {
   if (segments.length === 0) return '~'
   if (segments[0] === '~') {
     return segments.length === 1 ? '~' : `~/${segments.slice(1).join('/')}`
@@ -117,7 +117,7 @@ export function buildDirectoryPathFromSegments(segments: string[]): string {
   return segments.join('/')
 }
 
-export function getDirectoryPathSegments(pathValue: string): string[] {
+export function getDirectoryPathSegments(pathValue: string): Array<string> {
   const normalized = pathValue.trim()
   if (!normalized) return ['~']
   if (normalized === '~') return ['~']
@@ -131,8 +131,8 @@ export function getDirectoryPathSegments(pathValue: string): string[] {
   return normalized.split('/').filter(Boolean)
 }
 
-export function groupModelsByProvider(models: AvailableModel[]) {
-  const groups = new Map<string, AvailableModel[]>()
+export function groupModelsByProvider(models: Array<AvailableModel>) {
+  const groups = new Map<string, Array<AvailableModel>>()
 
   for (const model of models) {
     const provider = getProviderLabel(model.provider)
@@ -215,7 +215,7 @@ export function formatElapsedTime(startIso: string | null | undefined, now: numb
   return formatElapsedMilliseconds(now - startMs)
 }
 
-export function buildProjectPathCandidates(workers: Array<{ label: string }>, missionStartedAt: string | null | undefined): string[] {
+export function buildProjectPathCandidates(workers: Array<{ label: string }>, missionStartedAt: string | null | undefined): Array<string> {
   const timestamp = formatMissionTimestamp(missionStartedAt)
   const candidates = new Set<string>()
 

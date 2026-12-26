@@ -20,6 +20,7 @@ import type { LoaderStyle } from '@/hooks/use-chat-settings'
 import type { BrailleSpinnerPreset } from '@/components/ui/braille-spinner'
 import type { ThemeId } from '@/lib/theme'
 import type { SettingsNavId } from '@/components/settings/settings-sidebar'
+import type {LocaleId} from '@/lib/i18n';
 import {
   SETTINGS_NAV_ITEMS,
   SettingsMobilePills,
@@ -29,9 +30,9 @@ import { usePageTitle } from '@/hooks/use-page-title'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useSettings } from '@/hooks/use-settings'
-import { getLocale, setLocale, LOCALE_LABELS, type LocaleId } from '@/lib/i18n'
+import { LOCALE_LABELS,  getLocale, setLocale } from '@/lib/i18n'
 import { THEMES, getTheme, isDarkTheme, setTheme } from '@/lib/theme'
-import { ThemeSwatch, THEME_PREVIEWS } from '@/screens/settings/shared/theme-previews'
+import { THEME_PREVIEWS, ThemeSwatch } from '@/screens/settings/shared/theme-previews'
 import { cn } from '@/lib/utils'
 import {
   getChatProfileDisplayName,

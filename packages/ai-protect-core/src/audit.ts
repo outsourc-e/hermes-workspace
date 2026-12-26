@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { AuditReceiptSchema } from "@ai-protect/shared";
+import type { z } from "zod";
 
 /**
  * Build audit receipt — never contains raw secret/PII, only ids + counts.
@@ -8,7 +8,7 @@ import { AuditReceiptSchema } from "@ai-protect/shared";
 export function buildAuditReceipt(input: {
   policyHash: string;
   policyVersion: string;
-  substitutionResult: { hits: { id: string; source: string }[] };
+  substitutionResult: { hits: Array<{ id: string; source: string }> };
   host: string;
   riskTier?: "low" | "high" | "critical";
 }): z.infer<typeof AuditReceiptSchema> {

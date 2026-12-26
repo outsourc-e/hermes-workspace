@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { substituteExact, rehydrateFull } from "@ai-protect/core/substitute";
+import { describe, expect, it } from "vitest";
+import { rehydrateFull, substituteExact } from "@ai-protect/core/substitute";
 import fc from "fast-check";
 
 // fast-check optional: if not installed, property test is skipped

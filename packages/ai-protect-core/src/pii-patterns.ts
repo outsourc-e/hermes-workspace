@@ -8,7 +8,7 @@ export interface PiiPattern {
   placeholderPrefix: string;
 }
 
-export const DEFAULT_PII_PATTERNS: PiiPattern[] = [
+export const DEFAULT_PII_PATTERNS: Array<PiiPattern> = [
   { label: "EMAIL", regex: /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g, placeholderPrefix: "EMAIL" },
   { label: "IBAN", regex: /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, placeholderPrefix: "IBAN" },
   { label: "PHONE_DE", regex: /\b(?:\+49|0)(?:\s*\d){9,}\b/g, placeholderPrefix: "PHONE" },
@@ -21,6 +21,6 @@ export const DEFAULT_PII_PATTERNS: PiiPattern[] = [
   // Person heuristic removed — too greedy (matched "Project Titan"). Nano handles semantic PERSON via structured output (deck p9 Max Müller case).
 ];
 
-export function buildPiiTrie(patterns: PiiPattern[]) {
+export function buildPiiTrie(patterns: Array<PiiPattern>) {
   return patterns;
 }

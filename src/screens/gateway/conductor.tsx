@@ -10,20 +10,8 @@ import {
   Settings01Icon,
   TaskDone01Icon,
 } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { Markdown } from '@/components/prompt-kit/markdown'
 import { OfficeView } from './components/office-view'
-import type { AgentWorkingRow } from './components/agents-working-panel'
-import { type GatewaySession } from '@/lib/gateway-api'
-import { cn } from '@/lib/utils'
-import { THEME_STYLE } from '@/lib/theme-style'
 import {
-  AvailableModel,
-  ConductorPhase,
-  FileBrowserEntry,
-  HistoryMessage,
-  MissionCostWorker,
-  QuickActionId,
   buildDirectoryPathFromSegments,
   buildProjectPathCandidates,
   deriveSessionStatus,
@@ -45,7 +33,21 @@ import {
   groupModelsByProvider,
   truncateContinuationText,
 } from './conductor/utils'
-import { type MissionHistoryEntry, type MissionHistoryWorkerDetail, useConductorGateway } from './hooks/use-conductor-gateway'
+import {   useConductorGateway } from './hooks/use-conductor-gateway'
+import type { AgentWorkingRow } from './components/agents-working-panel'
+import type {GatewaySession} from '@/lib/gateway-api';
+import type {
+  AvailableModel,
+  ConductorPhase,
+  FileBrowserEntry,
+  HistoryMessage,
+  MissionCostWorker,
+  QuickActionId} from './conductor/utils';
+import type {MissionHistoryEntry, MissionHistoryWorkerDetail} from './hooks/use-conductor-gateway';
+import { Button } from '@/components/ui/button'
+import { Markdown } from '@/components/prompt-kit/markdown'
+import { cn } from '@/lib/utils'
+import { THEME_STYLE } from '@/lib/theme-style'
 
 const QUICK_ACTIONS: Array<{
   id: QuickActionId
@@ -86,7 +88,7 @@ function MissionCostSection({
   onToggle,
 }: {
   totalTokens: number
-  workers: MissionCostWorker[]
+  workers: Array<MissionCostWorker>
   expanded: boolean
   onToggle: () => void
 }) {
@@ -172,7 +174,7 @@ function CyclingStatus({
   intervalMs = 3000,
   isPaused = false,
 }: {
-  steps: string[]
+  steps: Array<string>
   intervalMs?: number
   isPaused?: boolean
 }) {
@@ -234,7 +236,7 @@ function WorkerCard({
 }) {
   const dot = getWorkerDot(worker.status)
   const persona = getAgentPersona(index)
-  const workerOutput = conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined)
+  const workerOutput = conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined)
   const workerStartedAt =
     typeof worker.raw.createdAt === 'string'
       ? worker.raw.createdAt
@@ -363,7 +365,7 @@ function ModelSelectorDropdown({
   label: string
   value: string
   onChange: (nextValue: string) => void
-  models: AvailableModel[]
+  models: Array<AvailableModel>
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -520,7 +522,7 @@ export function Conductor() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [directoryBrowserOpen, setDirectoryBrowserOpen] = useState(false)
   const [directoryBrowserPath, setDirectoryBrowserPath] = useState('~')
-  const [directoryBrowserEntries, setDirectoryBrowserEntries] = useState<FileBrowserEntry[]>([])
+  const [directoryBrowserEntries, setDirectoryBrowserEntries] = useState<Array<FileBrowserEntry>>([])
   const [directoryBrowserLoading, setDirectoryBrowserLoading] = useState(false)
   const [directoryBrowserError, setDirectoryBrowserError] = useState<string | null>(null)
   const modelsQuery = useQuery({
@@ -640,7 +642,7 @@ export function Conductor() {
       completeSummary ??
       Object.values(conductor.workerOutputs).find((output) => output.trim()) ??
       conductor.workers
-        .map((worker) => getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined))
+        .map((worker) => getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined))
         .find((output) => output.trim()) ??
       conductor.streamText
 
@@ -689,7 +691,7 @@ export function Conductor() {
   const missionProgress = totalWorkers > 0 ? Math.round((completedWorkers / totalWorkers) * 100) : 0
   const totalTokens = conductor.workers.reduce((sum, worker) => sum + worker.totalTokens, 0)
   const selectedHistoryEntry = conductor.selectedHistoryEntry
-  const completeMissionCostWorkers = useMemo<MissionCostWorker[]>(
+  const completeMissionCostWorkers = useMemo<Array<MissionCostWorker>>(
     () =>
       conductor.workers.map((worker, index) => {
         const persona = getAgentPersona(index)
@@ -703,7 +705,7 @@ export function Conductor() {
       }),
     [conductor.workers],
   )
-  const historyMissionCostWorkers = useMemo<MissionCostWorker[]>(
+  const historyMissionCostWorkers = useMemo<Array<MissionCostWorker>>(
     () =>
       (selectedHistoryEntry?.workerDetails ?? []).map((worker, index) => ({
         id: `${selectedHistoryEntry?.id ?? 'history'}-${index}`,
@@ -715,7 +717,7 @@ export function Conductor() {
     [selectedHistoryEntry],
   )
   const OFFICE_NAMES = ['Nova', 'Pixel', 'Blaze', 'Echo', 'Sage', 'Drift']
-  const homeOfficeRows = useMemo<AgentWorkingRow[]>(() => {
+  const homeOfficeRows = useMemo<Array<AgentWorkingRow>>(() => {
     const sessions = conductor.recentSessions
     if (sessions.length === 0) {
       return OFFICE_NAMES.slice(0, 3).map((name, i) => ({
@@ -729,7 +731,7 @@ export function Conductor() {
       }))
     }
     return sessions.slice(0, 6).map((session, i) => {
-      const s = session as GatewaySession
+      const s = session
       const updatedAt = typeof s.updatedAt === 'string' ? new Date(s.updatedAt).getTime() : typeof s.updatedAt === 'number' ? s.updatedAt : 0
       const statusText = `${s.status ?? ''} ${s.kind ?? ''}`.toLowerCase()
       const status = /error|failed/.test(statusText) ? 'error' as const
@@ -749,12 +751,12 @@ export function Conductor() {
     })
   }, [conductor.recentSessions])
 
-  const officeAgentRows = useMemo<AgentWorkingRow[]>(() => {
+  const officeAgentRows = useMemo<Array<AgentWorkingRow>>(() => {
     if (conductor.workers.length > 0) {
       return conductor.workers.map((worker, index) => {
         const persona = getAgentPersona(index)
         const currentTask = conductor.tasks.find((task) => task.workerKey === worker.key && task.status === 'running')?.title
-        const lastLine = conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined)
+        const lastLine = conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined)
         const isWorkerPaused = conductor.isPaused && (worker.status === 'running' || worker.status === 'idle')
 
         return {
@@ -790,7 +792,7 @@ export function Conductor() {
   const completePhaseProjectPath = useMemo(() => {
     const workerOutputTexts = [
       ...Object.values(conductor.workerOutputs),
-      ...conductor.workers.map((worker) => getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined)),
+      ...conductor.workers.map((worker) => getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined)),
     ].filter(Boolean)
 
     for (const text of workerOutputTexts) {
@@ -882,7 +884,7 @@ export function Conductor() {
       completeSummary ??
       Object.values(conductor.workerOutputs).find((output) => output.trim()) ??
       conductor.workers
-        .map((worker) => getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined))
+        .map((worker) => getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined))
         .find((output) => output.trim()) ??
       conductor.streamText
     return truncateContinuationText(summarySource ?? '')
@@ -900,7 +902,7 @@ export function Conductor() {
     if (activityFilter === 'all') return sessions
     return sessions
       .filter((session) => ((session.label as string) ?? '').startsWith('worker-'))
-      .filter((session) => deriveSessionStatus(session as GatewaySession) === activityFilter)
+      .filter((session) => deriveSessionStatus(session) === activityFilter)
   })()
   const activityItems: Array<MissionHistoryEntry | GatewaySession> = hasMissionHistory ? filteredHistory : filteredSessions
   const ACTIVITY_PAGE_SIZE = 3
@@ -1822,7 +1824,7 @@ export function Conductor() {
             {(!completePhaseProjectPath || previewState.unavailable) && (() => {
               const outputSections = conductor.workers
                 .map((worker, index) => {
-                  const output = (conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as HistoryMessage[] | undefined)).trim()
+                  const output = (conductor.workerOutputs[worker.key] ?? getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined)).trim()
                   if (!output) return null
                   const persona = getAgentPersona(index)
                   return { key: worker.key, persona, label: worker.label, output }

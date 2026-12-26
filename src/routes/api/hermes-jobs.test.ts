@@ -1,4 +1,8 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { isAuthenticated } from '../../server/auth-middleware'
+import { dashboardFetch, ensureGatewayProbed } from '../../server/gateway-capabilities'
+import { Route } from './hermes-jobs'
 
 vi.mock('../../server/auth-middleware', () => ({
   isAuthenticated: vi.fn(),
@@ -10,10 +14,6 @@ vi.mock('../../server/gateway-capabilities', () => ({
   ensureGatewayProbed: vi.fn(),
   dashboardFetch: vi.fn(),
 }))
-
-import { isAuthenticated } from '../../server/auth-middleware'
-import { ensureGatewayProbed, dashboardFetch } from '../../server/gateway-capabilities'
-import { Route } from './hermes-jobs'
 
 const handlers = () => (Route as unknown as { options: { server: { handlers: Record<string, (ctx: { request: Request }) => Promise<Response>> } } }).options.server.handlers
 
@@ -37,7 +37,7 @@ describe('GET /api/hermes-jobs', () => {
     vi.mocked(ensureGatewayProbed).mockResolvedValue({ jobs: false } as never)
     const res = await handlers().GET({ request: getReq() })
     expect(res.status).toBe(200)
-    const body = (await res.json()) as { jobs: unknown[] }
+    const body = (await res.json()) as { jobs: Array<unknown> }
     expect(body.jobs).toEqual([])
   })
 

@@ -1,8 +1,5 @@
 // Module-level local model override — set by composer when user picks a local model
 // Avoids prop threading. Reset when switching back to cloud models.
-export let _localModelOverride = ''
-export function setLocalModelOverride(model: string) { _localModelOverride = model }
-
 import {
   useCallback,
   useEffect,
@@ -21,8 +18,31 @@ import {
   textFromMessage,
 } from './utils'
 import {
+  PortableHistoryMessage,
   advanceStickyStreamingText,
+  
+  buildPortableHistory,
   createOptimisticMessage,
+  exportConversationTranscript,
+  getMessageAttachmentSignature,
+  getMessageClientId,
+  getMessageRetryAttachments,
+  getMessageStatusValue,
+  getMessageTimestampValue,
+  getPortableHistoryContent,
+  getRetryMessageKey,
+  isImageMimeType,
+  isOptimisticUserMessage,
+  isRetryableQueuedMessage,
+  messageFallbackSignature,
+  normalizeMessageValue,
+  normalizeMimeType,
+  readDataUrlMimeType,
+  sanitizeExportToken,
+  shouldCollapseTextDuplicate,
+  stripDataUrlPrefix,
+  stripQueuedWrapperFromUserMessage
+
 } from './chat-screen-utils'
 import {
   appendHistoryMessage,
@@ -51,8 +71,6 @@ import { useChatHistory } from './hooks/use-chat-history'
 import { useRealtimeChatHistory } from './hooks/use-realtime-chat-history'
 import { useSmoothStreamingText } from './hooks/use-smooth-streaming-text'
 import { useStreamingMessage } from './hooks/use-streaming-message'
-import { playChatComplete } from '@/lib/sounds'
-import { useChatSettingsStore } from '@/hooks/use-chat-settings'
 import { useActiveRunCheck } from './hooks/use-active-run-check'
 import { useChatMobile } from './hooks/use-chat-mobile'
 import { useChatSessions } from './hooks/use-chat-sessions'
@@ -65,6 +83,7 @@ import {
   CHAT_PENDING_COMMAND_STORAGE_KEY,
   CHAT_RUN_COMMAND_EVENT,
 } from './chat-events'
+import type {ChatScreenProps} from './chat-screen-utils';
 import type {
   ChatComposerAttachment,
   ChatComposerHandle,
@@ -74,30 +93,8 @@ import type {
 import type { ChatAttachment, ChatMessage, SessionMeta } from './types'
 import type { ChatRunCommandDetail } from './chat-events'
 import { stripQueuedWrapper } from '@/lib/strip-queued-wrapper'
-import {
-  normalizeMimeType,
-  isImageMimeType,
-  readDataUrlMimeType,
-  stripDataUrlPrefix,
-  normalizeMessageValue,
-  getPortableHistoryContent,
-  buildPortableHistory,
-  sanitizeExportToken,
-  exportConversationTranscript,
-  messageFallbackSignature,
-  getMessageClientId,
-  getRetryMessageKey,
-  isRetryableQueuedMessage,
-  getMessageRetryAttachments,
-  getMessageStatusValue,
-  getMessageTimestampValue,
-  getMessageAttachmentSignature,
-  isOptimisticUserMessage,
-  shouldCollapseTextDuplicate,
-  stripQueuedWrapperFromUserMessage,
-  PortableHistoryMessage,
-  type ChatScreenProps,
-} from './chat-screen-utils'
+import { useChatSettingsStore } from '@/hooks/use-chat-settings'
+import { playChatComplete } from '@/lib/sounds'
 
 import { cn } from '@/lib/utils'
 import { toast } from '@/components/ui/toast'
@@ -120,6 +117,9 @@ import { useResearchCard } from '@/hooks/use-research-card'
 // MOBILE_TAB_BAR_OFFSET removed — tab bar always hidden in chat
 import { useTapDebug } from '@/hooks/use-tap-debug'
 import { useChatMode } from '@/hooks/use-chat-mode'
+
+export let _localModelOverride = ''
+export function setLocalModelOverride(model: string) { _localModelOverride = model }
 // Activity store removed — not used in Hermes Workspace
 const _noopSetActivity = (_s: string) => {}
 

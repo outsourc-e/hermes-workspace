@@ -13,7 +13,7 @@
  * Or run this file via Vitest browser mode: pnpm exec vitest run tests/live --browser.enabled --browser.name=chromium
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 
 const hasLanguageModel = typeof (globalThis as any).LanguageModel !== "undefined";
 

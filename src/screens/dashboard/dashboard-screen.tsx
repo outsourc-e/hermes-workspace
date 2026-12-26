@@ -10,6 +10,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Moon02Icon, Sun02Icon } from '@hugeicons/core-free-icons'
 import type { ReactNode } from 'react'
 import type { HermesSession } from '@/server/hermes-api'
 import { chatQueryKeys } from '@/screens/chat/chat-queries'
@@ -18,8 +20,6 @@ import { useFeatureAvailable } from '@/hooks/use-feature-available'
 import { cn } from '@/lib/utils'
 import { openHamburgerMenu } from '@/components/mobile-hamburger-menu'
 import { applyTheme, useSettingsStore } from '@/hooks/use-settings'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { Moon02Icon, Sun02Icon } from '@hugeicons/core-free-icons'
 
 // ── Helpers ──────────────────────────────────────────────────────
 
@@ -700,7 +700,7 @@ export function DashboardScreen() {
     enabled: sessionsAvailable,
   })
 
-  const sessions = (sessionsQuery.data ?? []) as HermesSession[]
+  const sessions = (sessionsQuery.data ?? [])
 
   const stats = useMemo(() => {
     let totalMessages = 0,

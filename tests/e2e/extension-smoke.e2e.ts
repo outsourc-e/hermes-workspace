@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 
 // Real Playwright smoke for the AI Protect extension surface.
 // Runs only when explicitly staged: AI_PROTECT_E2E=1 pnpm test:e2e

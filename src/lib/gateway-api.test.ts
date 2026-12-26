@@ -1,10 +1,10 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  fetchSessions,
+  fetchModels,
   fetchSessionHistory,
   fetchSessionStatus,
+  fetchSessions,
   sendToSession,
-  fetchModels,
 } from './gateway-api'
 
 function jsonResponse(payload: unknown, status = 200): Response {

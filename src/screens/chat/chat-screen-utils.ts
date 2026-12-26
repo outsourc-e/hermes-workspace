@@ -1,6 +1,6 @@
-import { stripQueuedWrapper } from '@/lib/strip-queued-wrapper'
 import { textFromMessage } from './utils'
 import type { ChatAttachment, ChatMessage } from './types'
+import { stripQueuedWrapper } from '@/lib/strip-queued-wrapper'
 
 
 export type StickyStreamingTextState = {

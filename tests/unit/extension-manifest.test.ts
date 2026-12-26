@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 // Manifest shape check (moved from tests/e2e/extension-smoke.test.ts so the
 // vitest suite is not double-picked-up under playwright's testDir.)

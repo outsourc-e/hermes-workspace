@@ -308,7 +308,7 @@ export function setActiveProfile(name: string): void {
   if (!fs.existsSync(profilePath)) throw new Error('Profile not found')
   fs.mkdirSync(getHermesRoot(), { recursive: true })
   fs.writeFileSync(getActiveProfilePath(), `${normalized}\n`, 'utf-8')
-  // eslint-disable-next-line no-console
+   
   console.warn(
     `[profiles] Active profile set to "${normalized}". Restart the Hermes gateway for this profile switch to take effect.`,
   )

@@ -1,4 +1,29 @@
 import { create } from 'zustand'
+import {
+  compareMessagesByTime,
+  ensureAssistantTextContent,
+  extractMessageText,
+  extractTextFromContent,
+  getAttachmentSignature,
+  getClientNonce,
+  getMessageChronologyRank,
+  getMessageEventTime,
+  getMessageHistoryIndex,
+  getMessageId,
+  getMessageRealtimeSequence,
+  getMessageReceiveTime,
+  hasToolCalls,
+  isExternalInboundUserSource,
+  isOptimisticUserCandidate,
+  mergeRealtimeAssistantMetadata,
+  messageMultipartSignature,
+  normalizeString,
+  parseLifecycleEvent,
+  sortMessagesChronologically,
+  stripFinalTags,
+  stripFinalTagsFromMessage,
+  stripInternalTags,
+} from './chat-store-helpers'
 import type {
   ChatMessage,
   MessageContent,
@@ -6,31 +31,6 @@ import type {
   ThinkingContent,
   ToolCallContent,
 } from '../screens/chat/types'
-import {
-  normalizeString,
-  stripFinalTags,
-  stripFinalTagsFromMessage,
-  stripInternalTags,
-  parseLifecycleEvent,
-  getMessageId,
-  getClientNonce,
-  getMessageEventTime,
-  getMessageReceiveTime,
-  getMessageHistoryIndex,
-  getMessageRealtimeSequence,
-  hasToolCalls,
-  getMessageChronologyRank,
-  compareMessagesByTime,
-  sortMessagesChronologically,
-  isExternalInboundUserSource,
-  getAttachmentSignature,
-  isOptimisticUserCandidate,
-  messageMultipartSignature,
-  extractTextFromContent,
-  extractMessageText,
-  ensureAssistantTextContent,
-  mergeRealtimeAssistantMetadata,
-} from './chat-store-helpers'
 
 let _streamingPersistTimer: ReturnType<typeof setTimeout> | null = null
 
