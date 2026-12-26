@@ -33,7 +33,7 @@
     "extension:build": "node apps/extension/build.mjs",
     "smoke:managed": "node scripts/managed-companion-smoke.mjs",
     "smoke:operations": "node scripts/operations-smoke.mjs",
-    "lint": "eslint",
+    "lint": "eslint . --max-warnings 101",
     "format": "prettier --write .",
     "check": "prettier --check . && eslint",
     "typecheck": "tsc --noEmit",
