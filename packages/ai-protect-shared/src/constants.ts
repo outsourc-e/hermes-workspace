@@ -1,5 +1,5 @@
 // source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync
-// LLM allow-list — 9–11 UIs from own-products.md:33 + PDF
+// LLM allow-list from own-products.md:33 + PDF; "*.domain" covers all subdomains
 export const DEFAULT_ALLOWED_LLM_DOMAINS = [
   "chatgpt.com",
   "chat.openai.com",
@@ -7,8 +7,7 @@ export const DEFAULT_ALLOWED_LLM_DOMAINS = [
   "gemini.google.com",
   "copilot.microsoft.com",
   "copilot.cloud.microsoft",
-  "www.deepseek.com",
-  "chat.deepseek.com",
+  "*.deepseek.com",
   "perplexity.ai",
   "qwen.ai",
   "kimi.moonshot.cn",

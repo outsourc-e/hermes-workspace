@@ -8,8 +8,13 @@ import type { LexiconEntry } from "@ai-protect/shared";
 import { DEFAULT_ALLOWED_LLM_DOMAINS } from "@ai-protect/shared/constants";
 
 // source of truth: packages/ai-protect-shared/src/constants.ts — keep in sync
+// "*.domain" entries cover all subdomains (incl. apex, unlike Chrome match patterns)
 const LLM_DOMAIN_PATTERN = new RegExp(
-  DEFAULT_ALLOWED_LLM_DOMAINS.map((domain) => domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"),
+  DEFAULT_ALLOWED_LLM_DOMAINS.map((domain) =>
+    domain.startsWith("*.")
+      ? `(?:[a-z0-9-]+\\.)*${domain.slice(2).replace(/[.+?^${}()|[\]\\]/g, "\\$&")}`
+      : domain.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  ).join("|"),
   "i",
 );
 

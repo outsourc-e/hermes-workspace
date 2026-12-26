@@ -17,8 +17,7 @@
     "https://gemini.google.com/*",
     "https://copilot.microsoft.com/*",
     "https://copilot.cloud.microsoft/*",
-    "https://www.deepseek.com/*",
-    "https://chat.deepseek.com/*",
+    "https://*.deepseek.com/*",
     "https://perplexity.ai/*",
     "https://qwen.ai/*",
     "https://kimi.moonshot.cn/*"
@@ -36,8 +35,7 @@
         "https://gemini.google.com/*",
         "https://copilot.microsoft.com/*",
         "https://copilot.cloud.microsoft/*",
-        "https://www.deepseek.com/*",
-        "https://chat.deepseek.com/*",
+        "https://*.deepseek.com/*",
         "https://perplexity.ai/*",
         "https://qwen.ai/*",
         "https://kimi.moonshot.cn/*"
