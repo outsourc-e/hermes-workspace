@@ -216,14 +216,14 @@ export async function fetchSessionStatus(
     throw new Error(await readError(response))
   }
 
-  const payload = (await response.json()) as Record<string, unknown>
+  const payload: unknown = await response.json()
+  const record =
+    payload && typeof payload === 'object'
+      ? (payload as Record<string, unknown>)
+      : null
+  const nested = record?.payload
   const normalized =
-    payload &&
-    typeof payload === 'object' &&
-    payload.payload &&
-    typeof payload.payload === 'object'
-      ? payload.payload
-      : payload
+    nested && typeof nested === 'object' ? nested : payload
 
   return normalized as GatewaySessionStatusResponse
 }

@@ -6,7 +6,7 @@ const mockAvailability = vi.fn();
 
 beforeEach(() => {
   vi.resetModules();
-  // @ts-ignore
+  // @ts-expect-error -- test mocks global LanguageModel
   global.LanguageModel = {
     availability: mockAvailability,
     create: mockCreate,
@@ -15,7 +15,7 @@ beforeEach(() => {
 
 describe("nano adapter checkAvailability", () => {
   it("returns unavailable when no LanguageModel", async () => {
-    // @ts-ignore
+    // @ts-expect-error -- test removes global LanguageModel
     delete global.LanguageModel;
     const { checkAvailability } = await import("@ai-protect/nano/adapter");
     expect(await checkAvailability()).toBe("unavailable");
@@ -23,7 +23,7 @@ describe("nano adapter checkAvailability", () => {
 
   it("proxies availability", async () => {
     mockAvailability.mockResolvedValue("available");
-    // @ts-ignore
+    // @ts-expect-error -- test mocks global LanguageModel
     global.LanguageModel = { availability: mockAvailability, create: mockCreate };
     const { checkAvailability } = await import("@ai-protect/nano/adapter");
     expect(await checkAvailability()).toBe("available");

@@ -18,6 +18,10 @@ type HistoryResponse = {
   error?: string
 }
 
+function getLocalStorage(): Storage | undefined {
+  return (globalThis as { localStorage?: Storage }).localStorage
+}
+
 type MissionPhase = 'idle' | 'decomposing' | 'running' | 'complete'
 
 export type ConductorSettings = {
@@ -181,7 +185,7 @@ function toIso(value: unknown): string | null {
 
 function loadPersistedMission(): PersistedMission | null {
   try {
-    const raw = globalThis.localStorage?.getItem(ACTIVE_MISSION_STORAGE_KEY)
+    const raw = getLocalStorage()?.getItem(ACTIVE_MISSION_STORAGE_KEY)
     if (!raw) return null
 
     const parsed = JSON.parse(raw) as Record<string, unknown>
@@ -274,7 +278,7 @@ function loadPersistedMission(): PersistedMission | null {
 
 function loadConductorSettings(): ConductorSettings {
   try {
-    const raw = globalThis.localStorage?.getItem(CONDUCTOR_SETTINGS_STORAGE_KEY)
+    const raw = getLocalStorage()?.getItem(CONDUCTOR_SETTINGS_STORAGE_KEY)
     if (!raw) return DEFAULT_CONDUCTOR_SETTINGS
     const parsed = JSON.parse(raw) as Record<string, unknown>
     return {
@@ -291,7 +295,7 @@ function loadConductorSettings(): ConductorSettings {
 
 function persistConductorSettings(settings: ConductorSettings): void {
   try {
-    globalThis.localStorage?.setItem(CONDUCTOR_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
+    getLocalStorage()?.setItem(CONDUCTOR_SETTINGS_STORAGE_KEY, JSON.stringify(settings))
   } catch {
     // Ignore persistence failures.
   }
@@ -299,7 +303,7 @@ function persistConductorSettings(settings: ConductorSettings): void {
 
 function loadMissionHistory(): Array<MissionHistoryEntry> {
   try {
-    const raw = globalThis.localStorage?.getItem(HISTORY_STORAGE_KEY)
+    const raw = getLocalStorage()?.getItem(HISTORY_STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -347,7 +351,7 @@ function appendMissionHistory(entry: MissionHistoryEntry): void {
     // Deduplicate by id before appending
     const filtered = current.filter((e) => e.id !== entry.id)
     const updated = [entry, ...filtered].slice(0, MAX_HISTORY_ENTRIES)
-    globalThis.localStorage?.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated))
+    getLocalStorage()?.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated))
   } catch {
     // Ignore persistence failures.
   }
@@ -355,7 +359,7 @@ function appendMissionHistory(entry: MissionHistoryEntry): void {
 
 function persistMission(state: PersistedMission): void {
   try {
-    globalThis.localStorage?.setItem(ACTIVE_MISSION_STORAGE_KEY, JSON.stringify(state))
+    getLocalStorage()?.setItem(ACTIVE_MISSION_STORAGE_KEY, JSON.stringify(state))
   } catch {
     // Ignore persistence failures.
   }
@@ -363,7 +367,7 @@ function persistMission(state: PersistedMission): void {
 
 function clearPersistedMission(): void {
   try {
-    globalThis.localStorage?.removeItem(ACTIVE_MISSION_STORAGE_KEY)
+    getLocalStorage()?.removeItem(ACTIVE_MISSION_STORAGE_KEY)
   } catch {
     // Ignore persistence failures.
   }
@@ -371,7 +375,7 @@ function clearPersistedMission(): void {
 
 function clearMissionHistoryStorage(): void {
   try {
-    globalThis.localStorage?.removeItem(HISTORY_STORAGE_KEY)
+    getLocalStorage()?.removeItem(HISTORY_STORAGE_KEY)
   } catch {
     // Ignore persistence failures.
   }
@@ -479,7 +483,9 @@ function extractHistoryMessageText(message: HistoryMessage | undefined): string 
   if (typeof message.content === 'string') return message.content
   if (Array.isArray(message.content)) {
     return message.content
-      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .map((part: HistoryMessagePart | undefined) =>
+        typeof part?.text === 'string' ? part.text : '',
+      )
       .filter(Boolean)
       .join('\n')
   }
@@ -491,7 +497,7 @@ function getLastAssistantMessage(messages: Array<HistoryMessage> | undefined): s
   // Return the longest assistant message so we prefer the substantive work output.
   let best = ''
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
+    const message = messages.at(index)
     if (message?.role !== 'assistant') continue
     const text = extractHistoryMessageText(message).trim()
     if (text.length > best.length) best = text
@@ -784,9 +790,7 @@ export function useConductorGateway() {
     }
 
     const timer = setTimeout(() => {
-      if (phase === 'decomposing') {
-        setPhase('running')
-      }
+      setPhase('running')
     }, 15_000)
 
     return () => clearTimeout(timer)
@@ -914,7 +918,7 @@ export function useConductorGateway() {
     if (tasks.length === 0 || workers.length === 0) return
     setTasks((current) => {
       const updated = current.map((task, index) => {
-        const worker = workers[index]
+        const worker = workers.at(index)
         if (!worker) return task
         const workerOutput = workerOutputs[worker.key] ?? null
         const newStatus: ConductorTask['status'] =

@@ -81,7 +81,10 @@ export function substituteExact(text: string, opts: SubstituteOptions): Substitu
  * Streaming-aware: caller must handle chunk-split by buffering word boundaries.
  * This pure function does global replacement for complete text; streaming wrapper in rehydrator.ts handles chunks.
  */
-export function rehydrateFull(text: string, map: Record<string, string>): string {
+export function rehydrateFull(
+  text: string,
+  map: Record<string, string> | null | undefined,
+): string {
   if (!map || Object.keys(map).length === 0) return text;
   // longest decoy first to avoid partial
   const decoys = Object.keys(map).sort((a, b) => b.length - a.length);
@@ -102,7 +105,6 @@ export function rehydrateFull(text: string, map: Record<string, string>): string
 export function wipeMap(map: Record<string, string>) {
   for (const k of Object.keys(map)) {
     // overwrite value then delete
-    // @ts-ignore
     if (typeof map[k] === "string") map[k] = "\0".repeat((map[k]).length);
     delete map[k];
   }

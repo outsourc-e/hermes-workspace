@@ -874,8 +874,8 @@ const HERMES_API = process.env.HERMES_API_URL || 'http://127.0.0.1:8642'
 
 type AvailableModelsResponse = {
   provider: string
-  models: Array<{ id: string; description: string }>
-  providers: Array<{ id: string; label: string; authenticated: boolean }>
+  models?: Array<{ id: string; description: string }>
+  providers?: Array<{ id: string; label: string; authenticated: boolean }>
 }
 
 function HermesConfigSection({
@@ -904,7 +904,10 @@ function HermesConfigSection({
   const syncInputsFromData = useCallback((configData: HermesConfigData) => {
     setModelInput(configData.activeModel || '')
     setProviderInput(configData.activeProvider || '')
-    setBaseUrlInput((configData.config?.base_url as string) || '')
+    setBaseUrlInput(
+      ((configData.config as Record<string, unknown> | undefined)?.base_url as string) ||
+        '',
+    )
   }, [])
 
   const fetchConfig = useCallback(async () => {
@@ -1027,24 +1030,33 @@ function HermesConfigSection({
     )
   }
 
-  const memoryConfig = (data.config.memory as Record<string, unknown>) || {}
-  const terminalConfig = (data.config.terminal as Record<string, unknown>) || {}
-  const displayConfig = (data.config.display as Record<string, unknown>) || {}
-  const agentConfig = (data.config.agent as Record<string, unknown>) || {}
+  const memoryConfig =
+    (data.config.memory as Record<string, unknown> | undefined) || {}
+  const terminalConfig =
+    (data.config.terminal as Record<string, unknown> | undefined) || {}
+  const displayConfig =
+    (data.config.display as Record<string, unknown> | undefined) || {}
+  const agentConfig =
+    (data.config.agent as Record<string, unknown> | undefined) || {}
   const smartRouting =
-    (data.config.smart_model_routing as Record<string, unknown>) || {}
-  const ttsConfig = (data.config.tts as Record<string, unknown>) || {}
-  const sttConfig = (data.config.stt as Record<string, unknown>) || {}
+    (data.config.smart_model_routing as Record<string, unknown> | undefined) || {}
+  const ttsConfig =
+    (data.config.tts as Record<string, unknown> | undefined) || {}
+  const sttConfig =
+    (data.config.stt as Record<string, unknown> | undefined) || {}
   const customProviders = Array.isArray(data.config.custom_providers)
     ? (data.config.custom_providers as Array<Record<string, unknown>>)
     : []
 
   const ttsProvider = (ttsConfig.provider as string) || 'edge'
-  const ttsEdge = (ttsConfig.edge as Record<string, unknown>) || {}
-  const ttsElevenLabs = (ttsConfig.elevenlabs as Record<string, unknown>) || {}
-  const ttsOpenAi = (ttsConfig.openai as Record<string, unknown>) || {}
+  const ttsEdge = (ttsConfig.edge as Record<string, unknown> | undefined) || {}
+  const ttsElevenLabs =
+    (ttsConfig.elevenlabs as Record<string, unknown> | undefined) || {}
+  const ttsOpenAi =
+    (ttsConfig.openai as Record<string, unknown> | undefined) || {}
   const sttProvider = (sttConfig.provider as string) || 'local'
-  const sttLocal = (sttConfig.local as Record<string, unknown>) || {}
+  const sttLocal =
+    (sttConfig.local as Record<string, unknown> | undefined) || {}
 
   const renderHermesOverview = () => (
     <>
@@ -1349,7 +1361,9 @@ function HermesConfigSection({
               size="sm"
               variant="outline"
               onClick={() =>
-                void navigator.clipboard?.writeText(data.hermesHome)
+                void (navigator.clipboard as Clipboard | undefined)?.writeText(
+                  data.hermesHome,
+                )
               }
             >
               Copy config path

@@ -34,8 +34,10 @@ function overridesPath(): string {
 function readOverrides(): WorkspaceOverrides {
   try {
     const raw = fs.readFileSync(overridesPath(), 'utf-8')
-    const parsed = JSON.parse(raw) as WorkspaceOverrides
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object'
+      ? (parsed as WorkspaceOverrides)
+      : {}
   } catch {
     return {}
   }
@@ -246,8 +248,8 @@ let loggedHtmlScrapeFallback = false
  * Resolve a bearer token for dashboard API calls.
  *
  * Lookup order:
- *   1.  HERMES_DASHBOARD_TOKEN / HERMES_API_TOKEN env (preferred)
- *   2.  Inline token injected into the dashboard's root HTML (legacy
+ *   1.  HERMES_DASHBOARD_TOKEN / HERMES_API_TOKEN env (preferred)
+ *   2.  Inline token injected into the dashboard's root HTML (legacy
  *      fallback — logs a deprecation warning; to be removed once all
  *      supported dashboards expose a first-class token endpoint). See #124.
  */

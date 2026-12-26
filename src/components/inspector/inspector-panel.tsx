@@ -220,7 +220,7 @@ function MemoryTab() {
         if (!cancelled) {
           const list = Array.isArray(json?.files) ? json.files : []
           setFiles(
-            list.map((entry: Record<string, unknown>) => ({
+            list.map((entry: Record<string, unknown> | undefined) => ({
               path: String(entry?.path || ''),
               name: String(entry?.name || entry?.path || ''),
             })),
@@ -317,7 +317,7 @@ function SkillsTab() {
   const grouped: Record<string, Array<SkillItem>> = {}
   for (const skill of skills) {
     const cat = skill.category || 'Uncategorized'
-    if (!grouped[cat]) grouped[cat] = []
+    if (!(grouped[cat] as Array<SkillItem> | undefined)) grouped[cat] = []
     grouped[cat].push(skill)
   }
 

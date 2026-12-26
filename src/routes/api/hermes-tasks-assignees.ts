@@ -19,7 +19,12 @@ const PROFILES_PATH = path.join(os.homedir(), '.hermes', 'profiles')
 
 function readConfig(): Record<string, unknown> {
   try {
-    return (YAML.parse(fs.readFileSync(CONFIG_PATH, 'utf-8')) as Record<string, unknown>) ?? {}
+    return (
+      (YAML.parse(fs.readFileSync(CONFIG_PATH, 'utf-8')) as
+        | Record<string, unknown>
+        | null
+        | undefined) ?? {}
+    )
   } catch {
     return {}
   }

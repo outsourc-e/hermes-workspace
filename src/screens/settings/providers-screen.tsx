@@ -457,7 +457,8 @@ function getDraftValue(
   config: HermesConfig | undefined,
   draftValues: Record<string, string>,
 ): string {
-  if (draftValues[setting.id] !== undefined) return draftValues[setting.id]
+  const draftValue = draftValues[setting.id] as string | undefined
+  if (draftValue !== undefined) return draftValue
   if (!setting.path) return ''
   const rawValue = readPath(config, setting.path)
   if (setting.formatter) return setting.formatter(rawValue)

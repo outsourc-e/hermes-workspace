@@ -455,7 +455,10 @@ export function TerminalWorkspace({
       }
 
       // Flush any remaining buffered writes
-      if (flushTimer) clearTimeout(flushTimer)
+      const pendingFlushTimer = flushTimer as ReturnType<
+        typeof setTimeout
+      > | null
+      if (pendingFlushTimer) clearTimeout(pendingFlushTimer)
       flushWrites()
 
       const latestTab = useTerminalPanelStore

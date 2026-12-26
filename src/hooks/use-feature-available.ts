@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { EnhancedFeature } from '@/lib/feature-gates'
 
 interface GatewayStatus {
-  capabilities: Record<string, boolean>
+  capabilities?: Record<string, boolean>
   hermesUrl: string
 }
 

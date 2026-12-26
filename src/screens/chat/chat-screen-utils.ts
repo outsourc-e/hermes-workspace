@@ -130,7 +130,7 @@ export function getMessageAttachmentSignature(message: ChatMessage): string {
   }
 
   return message.attachments
-    .map((attachment) => {
+    .map((attachment: ChatAttachment | undefined) => {
       const name = typeof attachment?.name === 'string' ? attachment.name : ''
       const size =
         typeof attachment?.size === 'number' ? String(attachment.size) : ''
@@ -245,7 +245,7 @@ export function messageFallbackSignature(message: ChatMessage): string {
 
   const attachments = Array.isArray(message.attachments)
     ? message.attachments
-        .map((attachment) => {
+        .map((attachment: ChatAttachment | undefined) => {
           const name =
             typeof attachment?.name === 'string' ? attachment.name : ''
           const size =
@@ -280,7 +280,7 @@ export function exportConversationTranscript(payload: {
       const text = textFromMessage(message).trim()
       const attachments = Array.isArray(message.attachments)
         ? message.attachments
-            .map((attachment) => attachment?.name?.trim())
+            .map((attachment: ChatAttachment | undefined) => attachment?.name?.trim())
             .filter((value): value is string => Boolean(value))
         : []
 

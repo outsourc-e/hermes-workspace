@@ -33,7 +33,7 @@ export type OfficeViewProps = {
   hideHeader?: boolean
 }
 
-export const OFFICE_MODEL_BADGE: Record<ModelPresetId, string> = {
+export const OFFICE_MODEL_BADGE: Partial<Record<ModelPresetId, string>> = {
   auto: 'rounded-full border border-neutral-200 bg-neutral-100 text-neutral-600',
   opus: 'border border-orange-200 bg-orange-50 text-orange-700',
   sonnet: 'border border-blue-200 bg-blue-50 text-blue-700',
@@ -45,7 +45,7 @@ export const OFFICE_MODEL_BADGE: Record<ModelPresetId, string> = {
   'pc1-critic': 'border border-purple-200 bg-purple-50 text-purple-700',
 }
 
-export const OFFICE_MODEL_LABEL: Record<ModelPresetId, string> = {
+export const OFFICE_MODEL_LABEL: Partial<Record<ModelPresetId, string>> = {
   auto: 'Auto',
   opus: 'Opus',
   sonnet: 'Sonnet',
@@ -68,7 +68,11 @@ export function getOfficeModelBadge(modelId: string): string {
 
 export function getOfficeModelLabel(modelId: string): string {
   if (!modelId) return 'Unknown'
-  return OFFICE_MODEL_LABEL[modelId as ModelPresetId] ?? modelId.split('/')[1] ?? modelId
+  return (
+    OFFICE_MODEL_LABEL[modelId as ModelPresetId] ??
+    modelId.split('/').at(1) ??
+    modelId
+  )
 }
 
 export function getAgentStatusMeta(status: AgentWorkingStatus): {

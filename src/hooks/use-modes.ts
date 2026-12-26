@@ -45,13 +45,15 @@ export function useModes() {
     (mode: Mode): boolean => {
       return (
         mode.smartSuggestionsEnabled !==
-          (settings.smartSuggestionsEnabled ?? false) ||
-        mode.onlySuggestCheaper !== (settings.onlySuggestCheaper ?? false) ||
+          ((settings.smartSuggestionsEnabled as boolean | undefined) ?? false) ||
+        mode.onlySuggestCheaper !==
+          ((settings.onlySuggestCheaper as boolean | undefined) ?? false) ||
         (mode.preferredBudgetModel !== undefined &&
           mode.preferredBudgetModel !==
-            (settings.preferredBudgetModel ?? '')) ||
+            ((settings.preferredBudgetModel as string | undefined) ?? '')) ||
         (mode.preferredPremiumModel !== undefined &&
-          mode.preferredPremiumModel !== (settings.preferredPremiumModel ?? ''))
+          mode.preferredPremiumModel !==
+            ((settings.preferredPremiumModel as string | undefined) ?? ''))
       )
     },
     [settings],
@@ -82,10 +84,14 @@ export function useModes() {
         id: crypto.randomUUID(),
         name,
         preferredModel: includeCurrentModel ? currentModel : undefined,
-        smartSuggestionsEnabled: settings.smartSuggestionsEnabled ?? false,
-        onlySuggestCheaper: settings.onlySuggestCheaper ?? false,
-        preferredBudgetModel: settings.preferredBudgetModel ?? '',
-        preferredPremiumModel: settings.preferredPremiumModel ?? '',
+        smartSuggestionsEnabled:
+          (settings.smartSuggestionsEnabled as boolean | undefined) ?? false,
+        onlySuggestCheaper:
+          (settings.onlySuggestCheaper as boolean | undefined) ?? false,
+        preferredBudgetModel:
+          (settings.preferredBudgetModel as string | undefined) ?? '',
+        preferredPremiumModel:
+          (settings.preferredPremiumModel as string | undefined) ?? '',
       }
 
       setModes((prev) => [...prev, newMode])

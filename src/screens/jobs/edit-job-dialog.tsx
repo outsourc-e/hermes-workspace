@@ -36,9 +36,9 @@ function readScheduleValue(job: HermesJob): string {
   if (typeof job.schedule_display === 'string' && job.schedule_display.trim()) {
     return job.schedule_display.trim()
   }
-  const schedule = job.schedule
+  const schedule: unknown = job.schedule
   if (schedule && typeof schedule === 'object') {
-    const record = schedule
+    const record = schedule as Record<string, unknown>
     const candidates = [
       record.expression,
       record.cron,

@@ -1,5 +1,8 @@
 export async function writeTextToClipboard(text: string): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  if (
+    typeof navigator !== 'undefined' &&
+    (navigator.clipboard as Clipboard | undefined)?.writeText
+  ) {
     try {
       await navigator.clipboard.writeText(text)
       return

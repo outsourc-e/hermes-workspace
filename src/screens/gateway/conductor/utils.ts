@@ -76,7 +76,7 @@ export function extractProjectPath(text: string): string | null {
 export function getLastAssistantMessage(messages: Array<HistoryMessage> | undefined): string {
   if (!Array.isArray(messages)) return ''
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
+    const message = messages.at(index)
     if (message?.role !== 'assistant') continue
     const text = extractMessageText(message)
     if (text.trim()) return text.trim()
@@ -89,7 +89,9 @@ export function extractMessageText(message: HistoryMessage | undefined): string 
   if (typeof message.content === 'string') return message.content
   if (Array.isArray(message.content)) {
     return message.content
-      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .map((part: { type?: string; text?: string } | undefined) =>
+        typeof part?.text === 'string' ? part.text : '',
+      )
       .filter(Boolean)
       .join('\n')
   }
@@ -220,7 +222,7 @@ export function buildProjectPathCandidates(workers: Array<{ label: string }>, mi
   const candidates = new Set<string>()
 
   for (const worker of workers) {
-    const label = worker.label ?? ''
+    const label = worker.label
     const slug = label.replace(/^worker-/, '').trim()
     if (!slug) continue
 

@@ -712,7 +712,7 @@ export function useStreamingMessage(options: UseStreamingMessageOptions = {}) {
 
       const abortController = new AbortController()
       eventSourceRef.current = abortController
-      finishedRef.current = false
+      finishedRef.current = false as boolean
       resetActiveStreamState(params.sessionKey)
       lifecyclePhaseRef.current = 'requesting'
 

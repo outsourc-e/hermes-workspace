@@ -39,7 +39,9 @@ export function useVoiceRecorder(
   const isSupported =
     typeof window !== 'undefined' &&
     typeof navigator !== 'undefined' &&
-    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    Boolean(
+      (navigator.mediaDevices as MediaDevices | undefined)?.getUserMedia,
+    ) &&
     typeof MediaRecorder !== 'undefined'
 
   const cleanup = useCallback(() => {

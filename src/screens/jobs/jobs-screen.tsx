@@ -373,8 +373,8 @@ export function JobsScreen() {
     const q = search.toLowerCase()
     return jobs.filter(
       (j) =>
-        j.name?.toLowerCase().includes(q) ||
-        j.prompt?.toLowerCase().includes(q),
+        (j.name as string | undefined)?.toLowerCase().includes(q) ||
+        (j.prompt as string | undefined)?.toLowerCase().includes(q),
     )
   }, [jobsQuery.data, search])
 

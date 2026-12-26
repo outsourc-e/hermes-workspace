@@ -561,7 +561,7 @@ export function Conductor() {
         if (cancelled) return
         setDirectoryBrowserPath(typeof data.root === 'string' && data.root.trim() ? data.root : directoryBrowserPath)
         setDirectoryBrowserEntries(
-          Array.isArray(data.entries) ? data.entries.filter((entry) => entry?.type === 'folder') : [],
+          Array.isArray(data.entries) ? data.entries.filter((entry: FileBrowserEntry | undefined) => entry?.type === 'folder') : [],
         )
       } catch (error) {
         if (cancelled) return
@@ -649,7 +649,7 @@ export function Conductor() {
     const combinedPrompt = [
       'CONTINUATION OF PREVIOUS MISSION',
       `Original goal: ${conductor.goal}`,
-      `Previous output summary: ${truncateContinuationText(continuationSummarySource ?? '')}`,
+      `Previous output summary: ${truncateContinuationText(continuationSummarySource)}`,
       `New instructions: ${trimmedInstructions}`,
       '',
       'Please continue building on the previous work.',
@@ -887,7 +887,7 @@ export function Conductor() {
         .map((worker) => getLastAssistantMessage(worker.raw.messages as Array<HistoryMessage> | undefined))
         .find((output) => output.trim()) ??
       conductor.streamText
-    return truncateContinuationText(summarySource ?? '')
+    return truncateContinuationText(summarySource)
   }, [completeSummary, conductor.streamText, conductor.workerOutputs, conductor.workers])
   const continuationModalPreview = useMemo(() => truncateContinuationText(continuationPreview, 200), [continuationPreview])
   const hasMissionHistory = conductor.missionHistory.length > 0
@@ -901,7 +901,7 @@ export function Conductor() {
     const sessions = conductor.recentSessions
     if (activityFilter === 'all') return sessions
     return sessions
-      .filter((session) => ((session.label as string) ?? '').startsWith('worker-'))
+      .filter((session) => (session.label ?? '').startsWith('worker-'))
       .filter((session) => deriveSessionStatus(session) === activityFilter)
   })()
   const activityItems: Array<MissionHistoryEntry | GatewaySession> = hasMissionHistory ? filteredHistory : filteredSessions

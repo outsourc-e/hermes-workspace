@@ -473,7 +473,7 @@ function ModelCard({ palette }: { palette: ReturnType<typeof readDashboardPalett
                 {fallbackModel}
               </div>
               <div className="text-[10px] text-muted font-mono truncate">
-                {(fallbackBlock?.provider as string) ?? ''}
+                {(fallbackBlock?.provider as string | undefined) ?? ''}
               </div>
             </div>
           </div>

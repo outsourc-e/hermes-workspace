@@ -98,9 +98,11 @@ function safeReadText(filePath: string): string {
 function readYamlConfig(configPath: string): Record<string, unknown> {
   if (!fs.existsSync(configPath)) return {}
   try {
-    return (
-      (YAML.parse(safeReadText(configPath)) as Record<string, unknown>) || {}
-    )
+    const parsed = YAML.parse(safeReadText(configPath)) as
+      | Record<string, unknown>
+      | null
+      | undefined
+    return parsed || {}
   } catch {
     return {}
   }

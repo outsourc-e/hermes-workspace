@@ -175,7 +175,7 @@ export function useAutoSessionTitle({
       applyTitle(payload.friendlyId, payload.title, 'auto')
       void queryClient.invalidateQueries({ queryKey: chatQueryKeys.sessions })
     },
-    onError: (error, payload) => {
+    onError: (error: unknown, payload) => {
       updateSessionTitleState(payload.friendlyId, {
         status: 'error',
         error: error instanceof Error ? error.message : String(error ?? ''),

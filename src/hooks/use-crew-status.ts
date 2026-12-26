@@ -13,7 +13,7 @@ export type CrewMember = {
   profileFound: boolean
   gatewayState: 'running' | 'stopped' | 'unknown' | string
   processAlive: boolean
-  platforms: Record<string, CrewPlatformInfo>
+  platforms: Record<string, CrewPlatformInfo | undefined>
   model: string
   provider: string
   lastSessionTitle: string | null

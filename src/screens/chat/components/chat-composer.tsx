@@ -168,8 +168,8 @@ type HermesProviderOption = {
 
 type HermesAvailableModelsResponse = {
   provider: string
-  models: Array<{ id: string; description: string }>
-  providers: Array<HermesProviderOption>
+  models?: Array<{ id: string; description: string }>
+  providers?: Array<HermesProviderOption>
 }
 
 async function fetchModels(): Promise<{
@@ -743,7 +743,12 @@ function ChatComposerComponent({
   } | null>(null)
   const [focusAfterSubmitTick, setFocusAfterSubmitTick] = useState(0)
   const { settings: composerSettings } = useSettings()
-  const chatNavMode = composerSettings.mobileChatNavMode ?? 'dock'
+  const chatNavMode =
+    (composerSettings.mobileChatNavMode as
+      | 'dock'
+      | 'integrated'
+      | 'scroll-hide'
+      | undefined) ?? 'dock'
   const [isMobileViewport, setIsMobileViewport] = useState(() => {
     if (typeof window === 'undefined') return false
     return window.matchMedia('(max-width: 767px)').matches
@@ -1073,7 +1078,6 @@ function ChatComposerComponent({
     if (isMobileViewport) return
     // Only focus on focusKey change (session switch), not on every disabled toggle
     focusPrompt()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, isMobileViewport])
 
   useLayoutEffect(() => {

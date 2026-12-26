@@ -9,7 +9,7 @@ export interface PiiPattern {
 }
 
 export const DEFAULT_PII_PATTERNS: Array<PiiPattern> = [
-  { label: "EMAIL", regex: /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g, placeholderPrefix: "EMAIL" },
+  { label: "EMAIL", regex: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, placeholderPrefix: "EMAIL" },
   { label: "IBAN", regex: /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, placeholderPrefix: "IBAN" },
   { label: "PHONE_DE", regex: /\b(?:\+49|0)(?:\s*\d){9,}\b/g, placeholderPrefix: "PHONE" },
   // Source code secrets (deck p4: apiKey, secret, databaseCredentials)

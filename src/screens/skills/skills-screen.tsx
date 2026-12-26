@@ -244,17 +244,17 @@ export function SkillsScreen() {
         const author =
           skill.author ||
           (skill.repo ? skill.repo.split('/')[0] : null) ||
-          (skill.extra as Record<string, unknown>)?.author ||
+          skill.extra?.author ||
           skill.source ||
           'Community'
         const homepage =
           skill.homepage ||
           skill.repo ||
-          (skill.extra as Record<string, unknown>)?.homepage ||
+          skill.extra?.homepage ||
           null
         const category =
           skill.category ||
-          (skill.extra as Record<string, unknown>)?.category ||
+          skill.extra?.category ||
           'Productivity'
 
         return {
@@ -785,9 +785,11 @@ type SkillsGridProps = {
   onToggle: (skillId: string, enabled: boolean) => void
 }
 
-const SECURITY_BADGE: Record<
-  string,
-  { label: string; badgeClass: string; confidence: string }
+const SECURITY_BADGE: Partial<
+  Record<
+    string,
+    { label: string; badgeClass: string; confidence: string }
+  >
 > = {
   safe: {
     label: 'Benign',

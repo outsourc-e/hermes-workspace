@@ -128,7 +128,7 @@ export function MobileTabBar() {
 
   // Drag-to-switch: horizontal swipe across pill switches tabs
   const handlePillTouchStart = useCallback((event: TouchEvent<HTMLElement>) => {
-    dragStartXRef.current = event.touches[0]?.clientX ?? null
+    dragStartXRef.current = (event.touches[0] as Touch | undefined)?.clientX ?? null
     dragStartTimeRef.current = Date.now()
     setIsDragging(false)
   }, [])
@@ -146,7 +146,7 @@ export function MobileTabBar() {
       setIsDragging(false)
 
       if (startX === null) return
-      const endX = event.changedTouches[0]?.clientX ?? startX
+      const endX = (event.changedTouches[0] as Touch | undefined)?.clientX ?? startX
       const delta = endX - startX
       const elapsed = Date.now() - (dragStartTimeRef.current ?? Date.now())
       const pillWidth = navRef.current?.getBoundingClientRect().width ?? 200

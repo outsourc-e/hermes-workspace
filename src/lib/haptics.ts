@@ -1,5 +1,7 @@
 export function hapticTap() {
   try {
-    navigator.vibrate?.(8)
+    (
+      navigator.vibrate as ((pattern: VibratePattern) => boolean) | undefined
+    )?.(8)
   } catch {}
 }

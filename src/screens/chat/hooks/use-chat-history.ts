@@ -12,7 +12,7 @@ import {
 import { useChatSettingsStore } from '../../../hooks/use-chat-settings'
 import type { PendingSendPayload } from '../pending-send'
 import type { QueryClient } from '@tanstack/react-query'
-import type { ChatMessage, HistoryResponse } from '../types'
+import type { ChatAttachment, ChatMessage, HistoryResponse } from '../types'
 
 const PORTABLE_HISTORY_STORAGE_KEY = 'hermes_portable_chat_main'
 const PORTABLE_HISTORY_LIMIT = 100
@@ -121,7 +121,7 @@ function parseExecNotification(text: string): ExecNotification | null {
 
   if (!name) {
     const withoutPrefix = trimmed.replace(/^Exec completed[:\s-]*/i, '').trim()
-    const nameMatch = withoutPrefix.match(/^([^\(\{\[]+?)(?:\s*\(|\s*$)/)
+    const nameMatch = withoutPrefix.match(/^([^({[]+?)(?:\s*\(|\s*$)/)
     if (nameMatch) name = nameMatch[1].trim()
   }
 
@@ -160,7 +160,7 @@ function getAttachmentSignature(message: ChatMessage): string {
   }
 
   return message.attachments
-    .map((attachment) => {
+    .map((attachment: ChatAttachment | undefined) => {
       const name = typeof attachment?.name === 'string' ? attachment.name : ''
       const size =
         typeof attachment?.size === 'number' ? String(attachment.size) : ''

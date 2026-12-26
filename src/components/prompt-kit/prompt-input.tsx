@@ -274,8 +274,10 @@ function PromptInputTextarea({
       if (pastedText.length > 0) {
         e.preventDefault()
         const el = e.currentTarget
-        const selectionStart = el.selectionStart ?? value.length
-        const selectionEnd = el.selectionEnd ?? selectionStart
+        const selectionStart =
+          (el.selectionStart as number | null) ?? value.length
+        const selectionEnd =
+          (el.selectionEnd as number | null) ?? selectionStart
         const nextValue =
           value.slice(0, selectionStart) +
           pastedText +

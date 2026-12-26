@@ -12,7 +12,7 @@ export function deriveFriendlyIdFromKey(key: string | undefined): string {
   const trimmed = key.trim()
   if (trimmed.length === 0) return 'main'
   const parts = trimmed.split(':')
-  const tail = parts[parts.length - 1] ?? ''
+  const tail = parts.at(-1) ?? ''
   const tailTrimmed = tail.trim()
   return tailTrimmed.length > 0 ? tailTrimmed : trimmed
 }
@@ -37,7 +37,7 @@ const KNOWN_CHANNELS = [
 function stripChannelPrefix(text: string): string {
   const match = text.match(CHANNEL_PREFIX_REGEX)
   if (!match) return text
-  const bracket = match[1] ?? ''
+  const bracket = match.at(1) ?? ''
   // Strip if it contains a timestamp or known channel name
   const hasTimestamp =
     /\d{4}-\d{2}-\d{2}/.test(bracket) || /\d{2}:\d{2}/.test(bracket)

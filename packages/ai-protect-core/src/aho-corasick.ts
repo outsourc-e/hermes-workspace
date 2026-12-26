@@ -48,7 +48,7 @@ export class CompanySecretsTrie {
         let f = cur.fail;
         while (f && !f.next.has(ch)) f = f.fail;
         child.fail = f ? f.next.get(ch) ?? this.root : this.root;
-        child.output.push(...(child.fail.output ?? []));
+        child.output.push(...child.fail.output);
         queue.push(child);
       }
     }

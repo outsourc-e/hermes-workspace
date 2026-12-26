@@ -391,7 +391,7 @@ function persistSettings(settings: OperationsSettings) {
 
 
 function getAgentJobs(agentId: string, jobs: Array<CronJob>): Array<CronJob> {
-  return jobs.filter((job) => job.name?.startsWith(`ops:${agentId}:`))
+  return jobs.filter((job) => readString(job.name).startsWith(`ops:${agentId}:`))
 }
 
 function getAgentSessions(agentId: string, sessions: Array<GatewaySession>): Array<GatewaySession> {
@@ -545,7 +545,7 @@ export function useOperations() {
     return configAgents.map((agent) => {
       const meta = loadAgentMeta(agent.id)
       const agentSessions = getAgentSessions(agent.id, sessions)
-      const latestSession = agentSessions[0] ?? null
+      const latestSession = agentSessions.at(0) ?? null
       const jobs = getAgentJobs(agent.id, cronJobs)
       const nextRunAt = jobs
         .filter((job) => job.enabled)
@@ -557,7 +557,8 @@ export function useOperations() {
         jobs
           .map((job) => readTimestamp(job.lastRun?.startedAt))
           .filter((value): value is number => value !== null)
-          .sort((left, right) => right - left)[0] ??
+          .sort((left, right) => right - left)
+          .at(0) ??
         null
       const status = getAgentStatus(latestSession)
       const recentOutputs = [

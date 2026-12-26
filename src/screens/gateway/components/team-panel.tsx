@@ -98,7 +98,7 @@ type TeamPanelProps = {
   onSelectAgent?: (agentId?: string) => void
 }
 
-const MODEL_BADGE_COLOR: Record<ModelPresetId, string> = {
+const MODEL_BADGE_COLOR: Partial<Record<ModelPresetId, string>> = {
   auto: 'bg-neutral-200 text-neutral-700',
   opus: 'bg-orange-100 text-orange-700',
   sonnet: 'bg-blue-100 text-blue-700',
