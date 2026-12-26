@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 - **Security hardening sweep (2026-12-25)** — auth fails closed when the peer is unknown (`getRequestIp`/`isLocalRequest`/`getClientIp` return null/deny; `server-entry.js` attaches the socket `remoteAddress`); `HERMES_PASSWORD` is compared timing-safe (SHA-256 + `timingSafeEqual`); terminal/session/start routes uniformly use `requireLocalOrAuth`; OAuth device-code/poll-token require auth, write `auth.json` with mode 0600 and no longer echo the token; `/api/preview-file` serves with `Content-Security-Policy: sandbox` + `nosniff`; `/api/files` strips client path components from upload filenames (`path.basename`), rejects root/relative delete targets (400) and returns 500 instead of `rm -rf` when `trash` fails; rate limits key per peer and reject unknown peers (429); vite dev + uvicorn fallback bind `127.0.0.1`; Docker Compose publishes host ports on `127.0.0.1`; `install.sh` pins `hermes-agent` v1.1.1 and verifies the installer SHA-256; `docker/agent/Dockerfile` pins v1.1.1.
+- **DeepSeek coverage restored (2026-12-26)** — the extension's allowed-LLM-domain list covers all of `*.deepseek.com` again (was briefly narrowed to `www`/`chat`); `*.`-prefixed entries now compile to subdomain-wildcard patterns in the content script, and manifest `host_permissions`/`content_scripts` use the wildcard form.
 
 ### Added
 - **Tests** — hotspot coverage for SSE `currentEvent` reset (`src/server/hermes-api.test.ts`), stream failure abort (`use-streaming-message.test.ts`), gateway-api error mapping; hermetic ops fixtures (`mock-collect.py`, `mock-oneshot.py`) with `COLLECT_BIN`/`ONESHOT_BIN` seams.
@@ -20,9 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **SBOM script removed** — `cyclonedx-npm` shells out to `npm-ls` and cannot read pnpm lockfiles, so `pnpm sbom` could never succeed in this repo; generate externally (e.g. `syft` on the lockfile) if an SBOM is ever required.
 
 ### Fixed
+- **Docker Compose agent binding (2026-12-26)** — `API_SERVER_HOST` now defaults to `0.0.0.0` inside the agent container: the old `127.0.0.1` default made the agent look healthy while the workspace container got `connection refused` over the compose network (verified empirically: refused pre-fix, HTTP 200 post-fix). Quickstart URL corrected to port 3000; SECURITY.md documents the container-binding model.
 - **Frontend** — failed streams abort instead of hanging; incremental realtime chat merge; SSE `currentEvent` reset; file delete errors surfaced in the explorer sidebar.
 - **Ops** — runtime state stays out of git (`ops/run` kanban db, `jobs.json`, buzz sync state); ops batteries hermetic and green (11/11).
 - **CI** — lint/typecheck/test run without `|| echo` or `continue-on-error`, lockfile frozen (`--frozen-lockfile`), dev branch `refactor/full-sweep` triggers CI, `packageManager` (`pnpm@10.32.1`) and `engines.node` pinned; eslint `--fix` applied repo-wide (939 → 305 problems) with remaining errors cleared to zero.
+- **Lint warning ratchet (2026-12-26)** — `pnpm lint` now runs `eslint . --max-warnings 101`; the current warning count is the ceiling, so new warnings fail CI and the ceiling can only move down.
 - **Config/docs honesty** — `.env.example` no longer claims encrypted session-token storage (0600 JSON, not encrypted); `install.sh` prints the real single-terminal quickstart (vite auto-starts the gateway).
 
 ### Added

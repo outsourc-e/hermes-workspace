@@ -78,6 +78,11 @@ identify the peer.
 - Loopback first: `pnpm dev` binds `127.0.0.1:3001`; `node server-entry.js`
   defaults to `HOST=127.0.0.1` port `3000`; Docker Compose publishes
   `127.0.0.1:3000` and `127.0.0.1:8642`.
+- Inside Docker Compose the agent binds `0.0.0.0` by default
+  (`API_SERVER_HOST`) so the workspace container can reach it over the compose
+  network; `127.0.0.1` there would be the agent container's own loopback and
+  is unreachable from siblings (verified 2026-12-26). The host boundary stays
+  the loopback-pinned publish plus `API_SERVER_KEY`.
 - Fail-closed startup guard (`server-entry.js`): refuses to listen on a
   non-loopback `HOST` unless `HERMES_PASSWORD` is set (explicit bypass:
   `HERMES_ALLOW_INSECURE_REMOTE=1`, not recommended).
@@ -143,6 +148,15 @@ identify the peer.
   `X-Content-Type-Options: nosniff`.
 - Removed: `/api/events` SSE route, dead approvals store, and 2 s approval
   polling.
+
+### 2026-12-26 — Docker agent binding fix (verified empirically)
+
+- `docker-compose.yml` now defaults `API_SERVER_HOST` to `0.0.0.0` inside the
+  agent container. Under the old `127.0.0.1` default the agent reported
+  healthy (its own-loopback healthcheck passed) while the workspace
+  container got `connection refused` over the compose network — a
+  quickstart-breaking bug. Post-fix sibling `curl http://hermes-agent:8642/health`
+  returns 200.
 
 ## Supported Versions
 

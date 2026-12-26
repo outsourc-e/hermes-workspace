@@ -10,7 +10,7 @@
 #   1. cp .env.example .env
 #   2. Add at least one provider key (whichever you use)
 #   3. docker compose up
-#   4. Open http://localhost:3001
+#   4. Open http://localhost:3000
 #
 # Images:
 #   This file pulls pre-built images by default — no local build required.
@@ -56,10 +56,12 @@ services:
       # strong API_SERVER_KEY in .env — the workspace passes it through
       # as HERMES_API_TOKEN below. See #122.
       API_SERVER_KEY: ${API_SERVER_KEY:-}
-      # Bind only on the docker-internal interface by default. Set
-      # API_SERVER_HOST=0.0.0.0 in .env *and* set API_SERVER_KEY if you
-      # want to expose the gateway to the LAN / Tailscale. See #122.
-      API_SERVER_HOST: ${API_SERVER_HOST:-127.0.0.1}
+      # 127.0.0.1 here would be the container-OWN loopback: the workspace
+      # container can never reach it (verified 2026-12-26: connection
+      # refused via the compose network). Default 0.0.0.0 binds the
+      # container network; the host boundary stays the pinned publish
+      # (127.0.0.1:8642) plus API_SERVER_KEY above. See #122/#125.
+      API_SERVER_HOST: ${API_SERVER_HOST:-0.0.0.0}
       API_SERVER_ENABLED: 'true'
     volumes:
       # Persist agent state across container recreation. Swap for a
