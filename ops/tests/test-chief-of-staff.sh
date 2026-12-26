@@ -2,7 +2,7 @@
 # test-chief-of-staff.sh — automated L0/L1 battery for the chief-of-staff agent.
 # Mock-based, anytime-of-day safe; never touches live Buzz/gh/Qwen/Obsidian.
 # Night E2E: docs/ops/test-chief-of-staff.md (CS13/CS14).
-# Usage: ops/bin/test-chief-of-staff.sh [-v]
+# Usage: ops/tests/test-chief-of-staff.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNNER="$WS_DIR/ops/bin/run-chief-of-staff.sh"

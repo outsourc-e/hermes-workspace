@@ -1,6 +1,6 @@
 # Runbook: chief-of-staff
 
-> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555`, `TIMEOUT_SECS` 2700 · Profile: `chief-of-staff` · Runner: `ops/bin/run-chief-of-staff.sh` · Launchd: `com.ops.agent-chief-of-staff` 05:15 daily · Channels: `#morning-brief` + `#approvals` (P1–P3) · Battery: `ops/bin/test-chief-of-staff.sh` (CS01–CS12) · Full guide: `docs/ops/chief-of-staff.md`
+> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555`, `TIMEOUT_SECS` 2700 · Profile: `chief-of-staff` · Runner: `ops/bin/run-chief-of-staff.sh` · Launchd: `com.ops.agent-chief-of-staff` 05:15 daily · Channels: `#morning-brief` + `#approvals` (P1–P3) · Battery: `ops/tests/test-chief-of-staff.sh` (CS01–CS12) · Full guide: `docs/ops/chief-of-staff.md`
 
 ## What it does
 
@@ -21,7 +21,7 @@ Writes: `docs/ops/research/<DATE>-chief-of-staff.md`, Obsidian mirror, `#morning
 bash -n ops/bin/run-chief-of-staff.sh         # must print nothing (Oct 11 parse outage precedent)
 cat ops/run/cos-harvest-$(date +%F).json | head -c 500   # phase 0 evidence
 ls ops/run/cos-inputs-$(date +%F)/            # phase 1 evidence
-bash ops/bin/test-chief-of-staff.sh           # CS01–CS12
+bash ops/tests/test-chief-of-staff.sh           # CS01–CS12
 ```
 
 ## Known failures

@@ -4,7 +4,7 @@
 # repo/installed plist drift, duplicate supervisors, tailnet coupling.
 # No mocks, no services needed; anytime-safe. (OS01–OS08, PASS/FAIL/SKIP.)
 #
-# Usage: ops/bin/test-ops-schedules.sh [-v]
+# Usage: ops/tests/test-ops-schedules.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 LAUNCHD="$WS_DIR/ops/launchd"

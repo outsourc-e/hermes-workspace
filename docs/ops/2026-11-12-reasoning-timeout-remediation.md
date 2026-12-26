@@ -99,7 +99,7 @@ launchd times:
 | 14:10 | day-power (caffeinate, 170 min) | — |
 | 14:15 | day-catch-up | up to 4×40 min |
 
-`ops/bin/test-ops-schedules.sh` OS09 asserts these exact times plus repo/installed
+`ops/tests/test-ops-schedules.sh` OS09 asserts these exact times plus repo/installed
 plist parity, so the timetable cannot drift silently.
 
 ### 2.7 chief-of-staff
@@ -237,10 +237,10 @@ validator.
 ## 3. Verification
 
 - `ops/tests/test-cron-gate.sh` — 22 PASS / 0 FAIL (adds G19–G22 scoping).
-- `ops/bin/test-ops-schedules.sh` — 11 PASS / 0 FAIL (adds OS09 timetable pins,
+- `ops/tests/test-ops-schedules.sh` — 11 PASS / 0 FAIL (adds OS09 timetable pins,
   OS10 cron-health refresher, OS11 repo/installed plist parity).
-- `ops/bin/test-scout-radar.sh` — 11 PASS / 0 FAIL.
-- `ops/bin/test-product-intel.sh` 17/17, `test-chief-of-staff.sh` 12/12,
+- `ops/tests/test-scout-radar.sh` — 11 PASS / 0 FAIL.
+- `ops/tests/test-product-intel.sh` 17/17, `test-chief-of-staff.sh` 12/12,
   `test-buzz-kanban.sh` 20/20, `test-slack-hermes.sh` 13/13,
   `test-fleet-health.sh` 7/7, `test-fleet-primary.sh` 20 PASS / 1 SKIP.
 - `tests/test-night-services.sh` — 17 PASS / 3 FAIL, all three Docker-only

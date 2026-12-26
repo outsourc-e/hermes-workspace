@@ -11,5 +11,5 @@ Fleet coordinator prompt: Kanban (`Backlog→Ready→Running→Review→Done` vi
 ```bash
 bash ops/bin/kanban.sh list | head -n 20
 tail -n 10 ops/run/buzz-kanban-sync.json 2>/dev/null; tail -n 5 ops/run/sync.log
-bash ops/bin/test-buzz-kanban.sh  # TK/TS series cover the board+sync mechanics
+bash ops/tests/test-buzz-kanban.sh  # TK/TS series cover the board+sync mechanics
 ```

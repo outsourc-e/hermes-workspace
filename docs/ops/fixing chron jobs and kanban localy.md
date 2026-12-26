@@ -4,7 +4,7 @@
 > Read this top-to-bottom before editing anything in `ops/`. Every claim below
 > is backed by evidence in `docs/ops/test-log.md` (append-only), the master
 > remediation doc `docs/ops/remediation-2026-11-04-cron-integrity.md`, and the
-> batteries under `ops/tests/` and `ops/bin/test-*.sh`.
+> batteries under `ops/tests/` and `ops/tests/test-*.sh`.
 >
 > **One rule above all others:** LLMs are never the write-path. Deterministic
 > scripts own every artifact (kanban board moves, digests, reports, state
@@ -204,8 +204,8 @@ restart. Not scheduled for repair.
 ```bash
 bash ops/tests/run-all.sh            # all suites; must end: SUITES PASS=10 FAIL=0
 bash ops/tests/test-cron-gate.sh     # G01–G18 (gate verdicts + runner wiring + catch-up)
-bash ops/bin/test-buzz-kanban.sh     # TB/TK/TS/TN (registration, wrapper, sync engine)
-bash ops/bin/test-ops-schedules.sh   # OS01–OS08 (launchd static battery)
+bash ops/tests/test-buzz-kanban.sh     # TB/TK/TS/TN (registration, wrapper, sync engine)
+bash ops/tests/test-ops-schedules.sh   # OS01–OS08 (launchd static battery)
 ```
 
 Exit code matters: `0` = green, `1` = any FAIL. `test-log.md` rows are added
@@ -415,8 +415,8 @@ R7 decode plane
 Tests
   ops/tests/test-cron-gate.sh       G01–G18 (gate, wiring, B4 catch-up, B5 product-intel)
   ops/tests/run-all.sh              aggregate; 10/10 expected green
-  ops/bin/test-buzz-kanban.sh       TB/TK/TS/TN, mock-buzz.sh shim
-  ops/bin/test-ops-schedules.sh     OS01–OS08 static launchd battery
+  ops/tests/test-buzz-kanban.sh       TB/TK/TS/TN, mock-buzz.sh shim
+  ops/tests/test-ops-schedules.sh     OS01–OS08 static launchd battery
 Launchd     (ops/launchd/*.plist — copied to ~/Library/LaunchAgents/)
   com.ops.kanban-triage.plist       NEW  06:50 daily, --days 14 --execute
   com.ops.day-catchup.plist         NEW  12:10 daily

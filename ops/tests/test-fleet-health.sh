@@ -4,7 +4,7 @@
 # probes are read-only. L2 LLM is mocked (mock-hermes-fleet.sh).
 # Mirrors test-product-intel.sh style (FH01–FH07, PASS/FAIL, [-v]).
 #
-# Usage: ops/bin/test-fleet-health.sh [-v]
+# Usage: ops/tests/test-fleet-health.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNNER="$WS_DIR/ops/bin/run-fleet-health.sh"
@@ -25,8 +25,15 @@ chmod +x "$MOCK"
 run_fh() { # run_fh <tag> [KEY=val...]
   local tag="$1"; shift
   mkdir -p "$FIX/state-$tag" "$FIX/research-$tag"
+  local board="$FIX/board-$tag.db"
+  # L2 is skipped when everything is green; a today-blocked card forces the
+  # L2 path the FH06/FH07 checks exercise.
+  if [ ! -f "$board" ]; then
+    sqlite3 "$board" "CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT, assignee TEXT, status TEXT NOT NULL, priority INTEGER DEFAULT 0, created_by TEXT, created_at INTEGER NOT NULL, started_at INTEGER, completed_at INTEGER, workspace_kind TEXT NOT NULL DEFAULT 'scratch', workspace_path TEXT, last_heartbeat_at INTEGER);
+      INSERT INTO tasks (id,title,body,assignee,status,created_at) VALUES ('t_fh_blocked','night-run: fleet-health-monitor $(date +%F)','','fleet-health-monitor','blocked',$(date +%s));"
+  fi
   env FORCE=1 STATE_DIR="$FIX/state-$tag" RESEARCH_DIR="$FIX/research-$tag" \
-      HERMES_KANBAN_DB="$FIX/board-$tag.db" HERMES_BIN="$MOCK" \
+      HERMES_KANBAN_DB="$board" HERMES_BIN="$MOCK" \
       TIMEOUT_SECS="${FH_T:-30}" DRYRUN=1 "$@" "$RUNNER" 2>&1
 }
 

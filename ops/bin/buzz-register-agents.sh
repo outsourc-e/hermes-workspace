@@ -28,7 +28,7 @@ if [ -z "${BUZZ_AUTH_TAG:-}" ] && [ -f "$AUTH_FILE" ]; then
   source "$AUTH_FILE"
 fi
 
-OUT_DIR="$OPS_DIR/run/buzz-register"; mkdir -p "$OUT_DIR"
+OUT_DIR="${BUZZ_REGISTER_OUT_DIR:-$OPS_DIR/run/buzz-register}"; mkdir -p "$OUT_DIR"
 FAILED=0; OPENED=0; EXISTS=0; QUEUED=0
 
 chan_id() { # channel NAME -> UUID (empty if unknown)

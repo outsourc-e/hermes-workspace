@@ -50,7 +50,7 @@ Switch with `ops/bin/integrations.sh status | enable|disable buzz|slack`.
 1. `cp ops/secrets/slack.env.example ops/secrets/slack.env` and fill
    `SLACK_HERMES_AGENTS_WEBHOOK_URL` (or `SLACK_BOT_TOKEN` + `SLACK_HERMES_AGENTS_CHANNEL`), mode 600.
 2. `ops/bin/integrations.sh enable slack`.
-3. Smoke test: `ops/bin/test-slack-hermes.sh` (13/13), then one manual
+3. Smoke test: `ops/tests/test-slack-hermes.sh` (13/13), then one manual
    `ops/lib/notify-slack.sh docs/ops/research/<today>-chief-of-staff.md "Morning Brief"`.
 
 ## Why this design (incident 2026-11-19 → 30)

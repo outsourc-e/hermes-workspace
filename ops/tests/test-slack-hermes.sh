@@ -2,7 +2,7 @@
 # test-slack-hermes.sh — automated battery for Slack 1:1 mirror to AI Protect Slack #hermes-agents.
 # Hermes agents must post 1:1 to Buzz AND Slack hermes-agents (see docs/ops/chief-of-staff.md §2, system-operations-manual.md §7).
 # Mock-based, anytime-of-day safe; never hits live Slack/Buzz. Mirrors test-chief-of-staff.sh style (PASS/FAIL, no DRYRUN leak).
-# Usage: ops/bin/test-slack-hermes.sh [-v]
+# Usage: ops/tests/test-slack-hermes.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 NOTIFY="$WS_DIR/ops/lib/notify-slack.sh"

@@ -1,6 +1,6 @@
 # Runbook: customer-watcher
 
-> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `customer-watcher` · Runner: `ops/bin/run-night-agent.sh customer-watcher` · Launchd: `com.ops.agent-customer-watcher` 02:15 daily · Channel: `#customers` · Battery: `ops/bin/test-scout-radar.sh` (SR)
+> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `customer-watcher` · Runner: `ops/bin/run-night-agent.sh customer-watcher` · Launchd: `com.ops.agent-customer-watcher` 02:15 daily · Channel: `#customers` · Battery: `ops/tests/test-scout-radar.sh` (SR)
 
 ## What it does
 
@@ -26,7 +26,7 @@ Same as scout (64/5/8/9/10/11) plus **`3` CRM list unavailable** (`FAIL … coul
 tail -n 20 ops/run/customer-watcher.log
 curl -sf -m5 -X POST http://127.0.0.1:3000/graphql -H 'Content-Type: application/json' -d '{"query":"{ __typename }"}'  # CRM up?
 CUSTOMER_LIMIT=3 FORCE=1 bash ops/bin/run-night-agent.sh customer-watcher  # supervised, small list
-bash ops/bin/test-scout-radar.sh  # SR11 covers the live Twenty path (SKIP when :3000 down)
+bash ops/tests/test-scout-radar.sh  # SR11 covers the live Twenty path (SKIP when :3000 down)
 ```
 
 ## Known failures

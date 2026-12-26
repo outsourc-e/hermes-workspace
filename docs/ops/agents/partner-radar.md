@@ -1,6 +1,6 @@
 # Runbook: partner-radar
 
-> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `partner-radar` · Runner: `ops/bin/run-night-agent.sh partner-radar` · Launchd: `com.ops.agent-partner-radar` 03:00 daily · Channel: `#partners` · Battery: `ops/bin/test-scout-radar.sh` (SR)
+> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `partner-radar` · Runner: `ops/bin/run-night-agent.sh partner-radar` · Launchd: `com.ops.agent-partner-radar` 03:00 daily · Channel: `#partners` · Battery: `ops/tests/test-scout-radar.sh` (SR)
 
 ## What it does
 
@@ -19,7 +19,7 @@ Same as scout (64/5/8/9/10/11, `3` empty list).
 ```bash
 cat ops/config/partners.txt                  # empty (comments only) → SKIPPED run is healthy, not a failure
 tail -n 20 ops/run/partner-radar.log
-bash ops/bin/test-scout-radar.sh              # SR05 covers partner substitution
+bash ops/tests/test-scout-radar.sh              # SR05 covers partner substitution
 ```
 
 ## Known failures

@@ -146,7 +146,7 @@ DEEP=1 FORCE=1 ops/bin/run-product-intel.sh
 ops/bin/intel-add-target.sh "<Name>" <url> <competitor|partner-candidate>
 
 # Run the test battery (anytime)
-ops/bin/test-product-intel.sh          # add -v for verbose
+ops/tests/test-product-intel.sh          # add -v for verbose
 ```
 
 **Scheduling:** launchd job `com.ops.agent-product-intel` fires 03:20 daily (after

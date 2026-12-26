@@ -1,6 +1,6 @@
 # Runbook: competitor-scout
 
-> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `competitor-scout` · Runner: `ops/bin/run-night-agent.sh competitor-scout` · Launchd: `com.ops.agent-competitor-scout` 01:30 daily · Channel: `#competitors` · Battery: `ops/bin/test-scout-radar.sh` (SR)
+> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` (see `ops/config/model.env`) · Profile: `competitor-scout` · Runner: `ops/bin/run-night-agent.sh competitor-scout` · Launchd: `com.ops.agent-competitor-scout` 01:30 daily · Channel: `#competitors` · Battery: `ops/tests/test-scout-radar.sh` (SR)
 
 ## What it does
 
@@ -35,7 +35,7 @@ tail -n 20 ops/run/scheduler.log               # launchd evidence
 ls -t docs/ops/research/*-competitor-scout.md | head -3
 bash ops/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0
 FORCE=1 TIMEOUT_SECS=120 bash ops/bin/run-night-agent.sh competitor-scout  # supervised rerun
-bash ops/bin/test-scout-radar.sh               # SR01–SR12 battery
+bash ops/tests/test-scout-radar.sh               # SR01–SR12 battery
 ```
 
 ## Known failures

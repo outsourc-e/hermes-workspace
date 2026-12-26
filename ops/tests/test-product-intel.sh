@@ -4,7 +4,7 @@
 # live Buzz/Qwen/Obsidian. Real-model E2E (night window) is documented in
 # docs/ops/test-product-intel.md (TP17) and run via FORCE=1 after 00:45.
 #
-# Usage: ops/bin/test-product-intel.sh [-v]
+# Usage: ops/tests/test-product-intel.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNNER="$WS_DIR/ops/bin/run-product-intel.sh"

@@ -1,6 +1,6 @@
 # Runbook: fleet-health-monitor
 
-> Owner: A. Nahrgang · Model: L1 deterministic (no LLM) + L2 optional `ternary-bonsai-2-27b:q2_0` 900s · Profile: `fleet-health-monitor` · Runner: `ops/bin/run-fleet-health.sh` · Launchd: `com.ops.fleet-health-monitor` 06:15 daily · Channel: `#fleet-health` (fallback `#night-runs`) + Telegram/Slack · Battery: `ops/bin/test-fleet-health.sh` (FH01–FH07)
+> Owner: A. Nahrgang · Model: L1 deterministic (no LLM) + L2 optional `ternary-bonsai-2-27b:q2_0` 900s · Profile: `fleet-health-monitor` · Runner: `ops/bin/run-fleet-health.sh` · Launchd: `com.ops.fleet-health-monitor` 06:15 daily · Channel: `#fleet-health` (fallback `#night-runs`) + Telegram/Slack · Battery: `ops/tests/test-fleet-health.sh` (FH01–FH07)
 
 ## What it does
 
@@ -20,7 +20,7 @@ Writes: research md → Buzz + `notify-telegram.sh` + `notify-slack.sh` (all fir
 ```bash
 cat ops/run/fleet-inputs-$(date +%F)/health.json   # the matrix
 FORCE=1 SKIP_LLM=1 bash ops/bin/run-fleet-health.sh # L1 only, fast
-bash ops/bin/test-fleet-health.sh                   # FH01–FH07
+bash ops/tests/test-fleet-health.sh                   # FH01–FH07
 bash ops/tests/test-night-services.sh               # overlapping service checks
 ```
 

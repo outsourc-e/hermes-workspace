@@ -271,12 +271,12 @@ c.commit()"
 
 | Battery | Covers | Result today |
 |---|---|---|
-| `ops/bin/test-ops-schedules.sh` | launchd timetable, plists in sync | 12/12 |
+| `ops/tests/test-ops-schedules.sh` | launchd timetable, plists in sync | 12/12 |
 | `ops/tests/test-cron-gate.sh` | gate, scopes, catch-up, card claims | 22/22 |
-| `ops/bin/test-scout-radar.sh` | night agents incl. no-change, outage, legacy, `[n]` sources, catch-up no-op | 16/16 (SR11 skipped: Twenty down) |
-| `ops/bin/test-product-intel.sh` | DEEP/LIGHT, cadence, candidates, guards | 17/17 |
-| `ops/bin/test-chief-of-staff.sh` | facts dossier, proposals, harvest | 12/12 |
-| `ops/bin/test-fleet-health.sh` | L1 matrix, L2 accept/degrade | 7/7 |
+| `ops/tests/test-scout-radar.sh` | night agents incl. no-change, outage, legacy, `[n]` sources, catch-up no-op | 16/16 (SR11 skipped: Twenty down) |
+| `ops/tests/test-product-intel.sh` | DEEP/LIGHT, cadence, candidates, guards | 17/17 |
+| `ops/tests/test-chief-of-staff.sh` | facts dossier, proposals, harvest | 12/12 |
+| `ops/tests/test-fleet-health.sh` | L1 matrix, L2 accept/degrade | 7/7 |
 | `ops/tests/test-collect-pending.py` | pending→commit for news and pages, refs sidecar | 11/11 |
 
 The batteries are hermetic. New in this change:

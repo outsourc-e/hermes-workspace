@@ -113,7 +113,7 @@ The platform maps to certification needs as follows:
 - **Incidents** → `#incidents`, post-mortem note within 48 h (+ Slack mirror if enabled).
 - **Durable knowledge** → long-form posts (`buzz notes`, NIP-23) or files in `docs/ops/`; chat channels are conversation, not archive.
 - **Policies/registers** → git (signed commits), channels only link.
-- **Slack setup:** `ops/secrets/slack.env` (`SLACK_HERMES_AGENTS_WEBHOOK_URL` or `SLACK_BOT_TOKEN`+`SLACK_HERMES_AGENTS_CHANNEL`, mode 600) — see `.env.example` and `ops/lib/notify-slack.sh`. Test via `ops/bin/test-slack-hermes.sh`.
+- **Slack setup:** `ops/secrets/slack.env` (`SLACK_HERMES_AGENTS_WEBHOOK_URL` or `SLACK_BOT_TOKEN`+`SLACK_HERMES_AGENTS_CHANNEL`, mode 600) — see `.env.example` and `ops/lib/notify-slack.sh`. Test via `ops/tests/test-slack-hermes.sh`.
 
 ## 7. Daily operating loop
 
@@ -128,7 +128,7 @@ Incident: after Qwen :8555 → Gemma migration (2026-09-04), `ops-status.sh` sti
 **Where to look first (in order):**
 1. `ops/bin/ops-status.sh` — canonical 1-line summary: `OK primary ternary-bonsai-2-27b:q2_0 (http://127.0.0.1:8555/v1)` or `WARN primary DOWN — fallback OK`. If it prints `DOWN gemma :8555 primary server`, the Ollama proxy is not running — `ops/bin/primary-model-server.sh start` (formerly `gemma-server.sh`).
 2. `ops/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0 --completion` — proves model identity + completion, not just `/models` list.
-3. `ops/bin/test-fleet-primary.sh` (formerly `test-fleet-gemma.sh`) — fleet smoke (endpoints, pre-night, profiles, board). Runs in ~90 s, no 45-min LLM crawl. If it is GREEN, fleet is ready for next window; if RED, read FAIL lines for direct `rc=` + `tail` excerpt.
+3. `ops/tests/test-fleet-primary.sh` (formerly `test-fleet-gemma.sh`) — fleet smoke (endpoints, pre-night, profiles, board). Runs in ~90 s, no 45-min LLM crawl. If it is GREEN, fleet is ready for next window; if RED, read FAIL lines for direct `rc=` + `tail` excerpt.
 4. `ops/run/scheduler.log` (launchd fleet) + `ops/run/pre-night.log` + `ops/run/post-night.log` — per-agent `PASS … → docs/ops/research/<date>-<agent>.md` or `FAIL <agent> <reason> rc=`. Night window is `00:00–06:30` (except `fleet-health 06:15`).
 5. `~/.hermes/kanban.db` via `ops/bin/kanban.sh list` — board lanes `queued|ready|running|blocked|done`. Boards `blocked` with `browser-harness daemon failed` or `Unable to find the mechanism to fetch` indicate the Hermes gateway dispatcher race (pre-2026-09-05 `ready` → now `backlog/queued` until runner promotes). See `remediation-2026-09-05-gemma.md` §3.
 6. `ops/run/<agent>.log` + `docs/ops/research/<date>-<agent>.md` — digest file is source of truth; Buzz `BUZZ-WARN no channel UUID` is file-only fallback, not failure.
@@ -139,7 +139,7 @@ Incident: after Qwen :8555 → Gemma migration (2026-09-04), `ops-status.sh` sti
 hermes gateway restart          # after any ~/.hermes/config.yaml edit (stale modules warning)
 ops/bin/primary-model-server.sh status  # primary server on :8555 (start if down: same, `start`)
 ops/bin/model-check.sh http://127.0.0.1:8555/v1 ternary-bonsai-2-27b:q2_0 --completion
-ops/bin/test-fleet-primary.sh   # fleet smoke, ~90s
+ops/tests/test-fleet-primary.sh   # fleet smoke, ~90s
 FORCE=1 ops/bin/pre-night-check.sh
 FORCE=1 ops/bin/run-fleet-health.sh  # publishes latest health md
 ```

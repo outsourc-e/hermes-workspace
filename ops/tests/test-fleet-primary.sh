@@ -54,9 +54,9 @@ done
 
 # --- 3. product-intel (battery only — full DRYRUN would do 40-min LLM, see nightly logs) ---
 say "-- product-intel (test battery mock, no LLM) --"
-if [ -x "$OPS_DIR/bin/test-product-intel.sh" ]; then
+if [ -x "$OPS_DIR/tests/test-product-intel.sh" ]; then
   # FORCE must NOT leak into the battery's TP01 window-refusal (it runs the real runner un-mocked)
-  if env -u FORCE bash "$OPS_DIR/bin/test-product-intel.sh" 2>&1 | grep -q "PASS TP"; then ok "product-intel test battery (mock) — battery green"; else bad "product-intel test battery" "battery failed — check ops/bin/test-product-intel.sh"; fi
+  if env -u FORCE bash "$OPS_DIR/tests/test-product-intel.sh" 2>&1 | grep -q "PASS TP"; then ok "product-intel test battery (mock) — battery green"; else bad "product-intel test battery" "battery failed — check ops/tests/test-product-intel.sh"; fi
   # Single lightweight pre-flight check: primary + fallback already sourced at the top.
   if "$OPS_DIR/bin/model-check.sh" "$PRIMARY_BASE_URL" "$PRIMARY_MODEL_ID" >/dev/null 2>&1 \
      && "$OPS_DIR/bin/model-check.sh" "$FALLBACK_BASE_URL" "$FALLBACK_MODEL_ID" >/dev/null 2>&1; then
@@ -68,9 +68,9 @@ else skip "product-intel test battery" "no battery script"; fi
 
 # --- 4. chief-of-staff (battery only — full run is 40 min) ---
 say "-- chief-of-staff (test battery mock, no LLM) --"
-if [ -x "$OPS_DIR/bin/test-chief-of-staff.sh" ]; then
+if [ -x "$OPS_DIR/tests/test-chief-of-staff.sh" ]; then
   # FORCE must NOT leak into the batteries' CS01/TP01 window-refusal (they run the real runner un-mocked)
-  if env -u FORCE bash "$OPS_DIR/bin/test-chief-of-staff.sh" 2>&1 | grep -q "PASS CS"; then ok "chief-of-staff test battery (mock) — battery green (12/12)"; else bad "chief-of-staff test battery" "battery failed"; fi
+  if env -u FORCE bash "$OPS_DIR/tests/test-chief-of-staff.sh" 2>&1 | grep -q "PASS CS"; then ok "chief-of-staff test battery (mock) — battery green (12/12)"; else bad "chief-of-staff test battery" "battery failed"; fi
   if grep -q "fallback_model" "$HOME/.hermes/profiles/chief-of-staff/config.yaml" 2>/dev/null; then ok "chief-of-staff profile has fallback_model"; else bad "chief-of-staff profile fallback" "missing"; fi
 else skip "chief-of-staff test battery" "no battery script"; fi
 

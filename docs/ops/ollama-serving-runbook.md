@@ -307,7 +307,7 @@ of continuing. When a slot is still too small, cut turns — never widen the slo
 into the next job's start.
 
 Full budgets and rollback: `docs/ops/2026-11-12-reasoning-timeout-remediation.md`.
-`ops/bin/test-ops-schedules.sh` OS09 pins the launchd half of the table and
+`ops/tests/test-ops-schedules.sh` OS09 pins the launchd half of the table and
 checks repo/installed parity, so it cannot drift silently.
 
 ### Orphan workers

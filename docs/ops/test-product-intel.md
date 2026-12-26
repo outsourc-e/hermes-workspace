@@ -1,10 +1,10 @@
 # Test Suite — product-intel agent (TP01–TP19)
 
 > Companion to [test-suite.md](./test-suite.md) (T01–T20 cover the platform; this file covers
-> the product-intel night agent exclusively). Automated battery: `ops/bin/test-product-intel.sh`
+> the product-intel night agent exclusively). Automated battery: `ops/tests/test-product-intel.sh`
 > — mock-based, safe to run at ANY time of day. Append results to [test-log.md](./test-log.md).
 >
-> First full automated pass: **2026-08-26 13:2x — 17/17 PASS** (`ops/bin/test-product-intel.sh`).
+> First full automated pass: **2026-08-26 13:2x — 17/17 PASS** (`ops/tests/test-product-intel.sh`).
 
 Conventions follow test-suite.md: **Positive** = expected behavior observed.
 **Negative** = deliberately wrong input/condition must be refused or fail safely.

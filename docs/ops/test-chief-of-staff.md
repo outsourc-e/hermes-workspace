@@ -1,7 +1,7 @@
 # Test Suite — chief-of-staff agent (CS01–CS14)
 
 > Companion to [test-suite.md](./test-suite.md). Automated battery:
-> `ops/bin/test-chief-of-staff.sh` (mock-based, anytime-of-day safe).
+> `ops/tests/test-chief-of-staff.sh` (mock-based, anytime-of-day safe).
 > First full pass: **2026-08-26 — 12/12 PASS** + live relay validation of the approval loop.
 >
 > Fix history during authoring (kept honestly): argv-unpack crash in prompt composer

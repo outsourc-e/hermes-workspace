@@ -248,7 +248,7 @@ current 420 lanes and fast-forwarded `last_sweep` — no stale Sep–Nov owner
 approval backlog gets replayed in one batch; fresh owner verdicts process live.
 
 **Acceptance:** DRYRUN sweep OK; live run silent (`applied=0, tracked_cards=420`);
-existing battery `ops/bin/test-buzz-kanban.sh` 20/20 PASS (hermetic mock, incl.
+existing battery `ops/tests/test-buzz-kanban.sh` 20/20 PASS (hermetic mock, incl.
 TS03 non-owner-reactions-refused and TS07 dead-relay handling); launchd
 `kickstart` → `LastExitStatus = 0`, fresh `sync.log`. Agent is back on its
 15-min cadence.

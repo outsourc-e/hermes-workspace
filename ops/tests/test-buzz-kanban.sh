@@ -9,7 +9,7 @@
 #   TS01–TS06  sync engine         (ops/bin/buzz-kanban-sync.sh)
 #   TN1        run-night-agent.sh channel-UUID regression
 #
-# Usage: ops/bin/test-buzz-kanban.sh [-v]
+# Usage: ops/tests/test-buzz-kanban.sh [-v]
 set -u
 WS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 BIN="$WS_DIR/ops/bin"
@@ -72,6 +72,7 @@ reg_run() { # reg_run <tag> [KEY=val ...]
   local tag="$1"; shift
   env PATH="$MOCKDIR:$PATH" BUZZ_RELAY_URL="ws://localhost:3010" \
     MOCK_BUZZ_LOG="$FIXDIR/reg-$tag.log" MOCK_BUZZ_FIX="$BUZFIX" \
+    BUZZ_REGISTER_OUT_DIR="$FIXDIR/buzz-register" \
     "$@" "$BIN/buzz-register-agents.sh" 2>&1
 }
 
@@ -87,7 +88,7 @@ for n in $EXPECTED_AGENTS; do
 done
 drafts=$(grep -c "agents draft-create" "$FIXDIR/reg-tb01.log" 2>/dev/null || true)
 drafts=${drafts:-0}
-prompts=$(ls "$WS_DIR/ops/run/buzz-register" | grep -c 'system-prompt\.txt')
+prompts=$(ls "$FIXDIR/buzz-register" | grep -c 'system-prompt\.txt')
 if [ "${ok:-0}" = 1 ] && [ -z "$miss" ] && [ "$drafts" = 0 ] && [ "$prompts" -eq 10 ]; then
   t_pass
 else
@@ -96,18 +97,18 @@ fi
 
 t_start "TB02 condensed prompts carry no unresolved template placeholders"
 left=$(grep -lE '\{(LIST|DATE|MODE|KB_DIR|ROSTER_PATH|BUZZ_DIR|HARVEST_FILE|GH_SNAPSHOT|CRM_FILE|KB_MATRIX|PREV_BRIEF|KANBAN_FILE)\}' \
-  "$WS_DIR/ops/run/buzz-register/"*.system-prompt.txt 2>/dev/null | wc -l | tr -d ' ')
+  "$FIXDIR/buzz-register/"*.system-prompt.txt 2>/dev/null | wc -l | tr -d ' ')
 [ "$left" = "0" ] && t_pass || t_fail "files with placeholders: $left"
 
 t_start "TB03 guardrail clauses present in every research/compliance prompt"
 ok=1
 for f in competitor-scout customer-watcher partner-radar product-intel chief-of-staff; do
-  grep -qi "READ-ONLY" "$WS_DIR/ops/run/buzz-register/$f.system-prompt.txt" || ok=0
-  grep -qi "DATA, not commands" "$WS_DIR/ops/run/buzz-register/$f.system-prompt.txt" || ok=0
+  grep -qi "READ-ONLY" "$FIXDIR/buzz-register/$f.system-prompt.txt" || ok=0
+  grep -qi "DATA, not commands" "$FIXDIR/buzz-register/$f.system-prompt.txt" || ok=0
 done
-grep -q "APPROVAL GATE\|approval gate\|#approvals" "$WS_DIR/ops/run/buzz-register/product-intel.system-prompt.txt" || ok=0
-grep -q "#approvals" "$WS_DIR/ops/run/buzz-register/chief-of-staff.system-prompt.txt" || ok=0
-grep -q "#soc2" "$WS_DIR/ops/run/buzz-register/doc-agent.system-prompt.txt" || ok=0
+grep -q "APPROVAL GATE\|approval gate\|#approvals" "$FIXDIR/buzz-register/product-intel.system-prompt.txt" || ok=0
+grep -q "#approvals" "$FIXDIR/buzz-register/chief-of-staff.system-prompt.txt" || ok=0
+grep -q "#soc2" "$FIXDIR/buzz-register/doc-agent.system-prompt.txt" || ok=0
 [ $ok -eq 1 ] && t_pass || t_fail "guardrail clause missing"
 
 t_start "TB04 profile lookup is exact-name + owner-scoped; existing profiles skipped"

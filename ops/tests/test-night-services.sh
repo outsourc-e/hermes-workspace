@@ -43,8 +43,12 @@ else bad "dashboard :9119 reports gateway_running" "dashboard down?"; fi
 
 # ── 2. Workspace ─────────────────────────────────────────────────────────
 if launchctl list 2>/dev/null | grep -q "com.ops.hermes-workspace"; then
-  if launchctl list 2>/dev/null | awk '$3=="com.ops.hermes-workspace"{print $2}' | grep -qx "0"; then
-    ok "workspace launchd job exit status 0"
+  ws_line=$(launchctl list 2>/dev/null | awk '$3=="com.ops.hermes-workspace"{print $1" "$2}')
+  ws_pid=${ws_line%% *}; ws_status=${ws_line##* }
+  # A running job carries its PID in field 1; field 2 is only the previous exit
+  # status (nonzero after a supervised restart that was SIGTERM'd).
+  if { [ -n "$ws_pid" ] && [ "$ws_pid" != "-" ]; } || [ "$ws_status" = "0" ]; then
+    ok "workspace launchd job running/clean (pid=$ws_pid status=$ws_status)"
   else bad "workspace launchd job exit status" "$(launchctl list 2>/dev/null | grep hermes-workspace)"; fi
 else bad "workspace launchd job loaded" "bootstrap com.ops.hermes-workspace"; fi
 

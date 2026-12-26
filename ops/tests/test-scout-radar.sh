@@ -5,7 +5,7 @@
 # touched); mock hermes double; live Twenty only for SR11 (SKIP when :3000 down).
 # Mirrors test-product-intel.sh style (SR01–SR12, PASS/FAIL, [-v]).
 #
-# Usage: ops/bin/test-scout-radar.sh [-v]
+# Usage: ops/tests/test-scout-radar.sh [-v]
 set -u
 WS_REAL="$(cd "$(dirname "$0")/../.." && pwd)"
 MOCK_REAL="$WS_REAL/ops/tests/fixtures/mock-hermes-scout.sh"
@@ -24,12 +24,14 @@ cp "$WS_REAL/ops/bin/run-night-agent.sh" "$WS_REAL/ops/bin/model-check.sh" \
    "$WS_REAL/ops/bin/kanban.sh" "$WS_REAL/ops/bin/cron-gate.sh" \
    "$WS_REAL/ops/bin/worker-reaper.sh" "$WS_REAL/ops/bin/run-guard.sh" \
    "$WS_REAL/ops/bin/cron-health.sh" "$WS_REAL/ops/bin/failure-reason.sh" \
+   "$WS_REAL/ops/bin/night-window.sh" \
    "$FIX/ws/ops/bin/" 2>/dev/null || {
   mkdir -p "$FIX/ws/ops/bin"
   cp "$WS_REAL/ops/bin/run-night-agent.sh" "$WS_REAL/ops/bin/model-check.sh" \
      "$WS_REAL/ops/bin/kanban.sh" "$WS_REAL/ops/bin/cron-gate.sh" \
      "$WS_REAL/ops/bin/worker-reaper.sh" "$WS_REAL/ops/bin/run-guard.sh" \
      "$WS_REAL/ops/bin/cron-health.sh" "$WS_REAL/ops/bin/failure-reason.sh" \
+     "$WS_REAL/ops/bin/night-window.sh" \
      "$FIX/ws/ops/bin/"
 }
 # 2026-11-14: the runner is one-shot by default (collect -> bounded delta ->
@@ -43,6 +45,7 @@ mkdir -p "$FIX/ws/ops/agents" "$FIX/ws/ops/config" "$FIX/ws/ops/lib" "$FIX/ws/op
 cp "$WS_REAL/ops/agents/competitor-scout.md" "$WS_REAL/ops/agents/customer-watcher.md" \
    "$WS_REAL/ops/agents/partner-radar.md" "$FIX/ws/ops/agents/"
 cp "$WS_REAL/ops/config/model.env" "$WS_REAL/ops/config/buzz.env" \
+   "$WS_REAL/ops/config/window.env" \
    "$WS_REAL/ops/config/competitors.txt" "$WS_REAL/ops/config/partners.txt" "$FIX/ws/ops/config/"
 cp "$WS_REAL/ops/lib/notify-slack.sh" "$FIX/ws/ops/lib/" 2>/dev/null || true
 printf 'TWENTY_API_KEY=fake-test-key\n' > "$FIX/ws/.env"
@@ -178,7 +181,7 @@ else t_fail "rc=$rc out=$(echo "$out"|tail -2)"; fi
 # ── SR15 rollback path: FLEET_LEGACY=1 still runs the multi-turn agent ──
 t_start "SR15 legacy multi-turn path still works (FLEET_LEGACY=1)"
 out=$(env FORCE=1 FLEET_LEGACY=1 HERMES_KANBAN_DB="$KBDB" HERMES_BIN="$MOCK_REAL" \
-      TIMEOUT_SECS=20 "$RUNNER" competitor-scout 2>&1); rc=$?
+      TIMEOUT_SECS=5 "$RUNNER" competitor-scout 2>&1); rc=$?
 if [ $rc -eq 0 ] && echo "$out" | grep -q "collector:"; then
   t_fail "legacy path still consulted the collector"
 elif [ $rc -eq 0 ]; then t_pass

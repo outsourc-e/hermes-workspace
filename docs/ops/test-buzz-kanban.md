@@ -1,6 +1,6 @@
 # Test Suite — Buzz Registration · Hermes Kanban · Board↔Relay Sync
 
-> First full automated pass: **2026-08-26 — 20/20 PASS** (`ops/bin/test-buzz-kanban.sh`).
+> First full automated pass: **2026-08-26 — 20/20 PASS** (`ops/tests/test-buzz-kanban.sh`).
 > Companion to [test-suite.md](./test-suite.md) (T/TP/CS series). Append results to [test-log.md](./test-log.md).
 
 Everything here runs **entirely on mocks and temp dirs** (`mktemp` board DB, PATH-shimmed
@@ -69,7 +69,7 @@ queue states are never echoed.
 
 ## Cadence
 
-Run `ops/bin/test-buzz-kanban.sh` after any change to the three scripts, before each
+Run `ops/tests/test-buzz-kanban.sh` after any change to the three scripts, before each
 night window on change days, and quarterly with the drill cycle. Mock battery is L0/L1;
 the first real night run after deployment (cards appearing/moving on the PWA board +
 echo lines in channels) is the supervised L2 check.

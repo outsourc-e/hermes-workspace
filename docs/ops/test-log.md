@@ -49,7 +49,7 @@
 | 2026-08-25 | DOCS | change-log-systems / operations-manual / test-suite published | PASS | docs/ops/ complete documentation set |
 | 2026-08-26 | PI | product-intel agent: manual research package (5 vendor profiles + matrix v1 + taxonomy + own-products baseline) | PASS | docs/ops/intel/knowledge-base/; sources on every claim; ai-protect.store seeded from vault (JS-rendered) |
 | 2026-08-26 | PI | First Obsidian report published | PASS | vault Intelligence/Product-Intel/2026-08-26-product-intel.md + research dir copy |
-| 2026-08-26 | PI | TP01–TP17 automated battery (mock E2E) | 17/17 | ops/bin/test-product-intel.sh; fixed during authoring: osascript hang in DRYRUN, watchdog stdout pipe leak, KB pollution via boundary tests (now isolated), matrix name normalization |
+| 2026-08-26 | PI | TP01–TP17 automated battery (mock E2E) | 17/17 | ops/tests/test-product-intel.sh; fixed during authoring: osascript hang in DRYRUN, watchdog stdout pipe leak, KB pollution via boundary tests (now isolated), matrix name normalization |
 | 2026-08-26 | PI | launchd com.ops.agent-product-intel installed+loaded | PASS | fires 02:45 nightly (after competitor-scout); bootout/bootstrap verified via launchctl list |
 | 2026-08-26 | PI | Buzz bootstrap extended (#product-intel channel + KEY_product_intel identity) | PASS | idempotent additions; identity verification line added; owner must approve new agent identity in Buzz Desktop |
 | 2026-08-26 | COS | chief-of-staff agent: recon (Holdor app, gh auth, Tailscale, fleet channels, 200 CRM companies) | PASS | Holdor running w/ watched-apps; gh scopes repo+workflow; S23 online |
@@ -64,7 +64,7 @@
 | 2026-08-26 | SYNC | Kanban lifecycle wired into pre-night-check + run-night-agent + run-product-intel + run-chief-of-staff | PASS | DRYRUN keeps TP/CS batteries hermetic; graceful no-op if board missing |
 | 2026-08-26 | SYNC | CoS Morning Brief §5 consumes {KANBAN_FILE} board snapshot | PASS | CS03 substitution regex unaffected; CS04 guardrails intact |
 | 2026-08-26 | SYNC | buzz-kanban-sync.sh + launchd com.ops.buzz-kanban-sync (900s) | PASS | #approvals-only verdicts (owner pubkey gate); tagged echoes exactly-once; state-file idempotent |
-| 2026-08-26 | SYNC | TB01–TB06/TK01–TK06/TS01–TS07/TN1 automated battery | 20/20 | ops/bin/test-buzz-kanban.sh; mock buzz shim + temp board DB, anytime-safe |
+| 2026-08-26 | SYNC | TB01–TB06/TK01–TK06/TS01–TS07/TN1 automated battery | 20/20 | ops/tests/test-buzz-kanban.sh; mock buzz shim + temp board DB, anytime-safe |
 | 2026-08-26 | REG | Full regression: TP 17/17 · CS 12/12 · BK 20/20 after all edits | PASS | existing batteries unaffected by runner/template changes |
 | 2026-09-04 | MODEL | Locked unified Gemma fleet per model-policy.md (primary `gemma4:26b@11434` + fallback `atomic-chat@1337`) | PASS | `model-check.sh` both endpoints PASS; 7 Hermes profiles seeded with `fallback_model`; Qwen :8555 retired |
 | 2026-09-05 | REMED | Qwen→Gemma remediation incomplete-decommission (4 leaks) fixed: qwen-night.sh inert + launchd unloaded + ops-status/post-night cleaned + fleet-health primary rename + run-night-agent browser→web,file + pre-night lane ready→backlog + chief-of-staff validator tolerant | PASS | See remediation-2026-09-05-gemma.md §§1–4 |

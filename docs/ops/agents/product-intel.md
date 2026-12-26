@@ -1,6 +1,6 @@
 # Runbook: product-intel
 
-> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` · Profile: `product-intel` · Runner: `ops/bin/run-product-intel.sh` · Launchd: `com.ops.agent-product-intel` 02:45 daily · Channel: `#product-intel` (+ `#approvals` draft on DEEP with candidates) · Battery: `ops/bin/test-product-intel.sh` (TP01–TP17) · Full guide: `docs/ops/product-intel-agent.md`
+> Owner: A. Nahrgang · Model: `ternary-bonsai-2-27b:q2_0` @ `:8555` · Profile: `product-intel` · Runner: `ops/bin/run-product-intel.sh` · Launchd: `com.ops.agent-product-intel` 02:45 daily · Channel: `#product-intel` (+ `#approvals` draft on DEEP with candidates) · Battery: `ops/tests/test-product-intel.sh` (TP01–TP17) · Full guide: `docs/ops/product-intel-agent.md`
 
 ## What it does
 
@@ -23,7 +23,7 @@ cat ops/run/product-intel-state.json          # last_deep → next DEEP date
 tail -n 20 ops/run/product-intel.log
 FORCE=1 DRYRUN=1 bash ops/bin/run-product-intel.sh   # safe rehearsal
 DEEP=1 FORCE=1 bash ops/bin/run-product-intel.sh     # force deep cycle
-bash ops/bin/test-product-intel.sh            # TP01–TP17
+bash ops/tests/test-product-intel.sh            # TP01–TP17
 bash ops/bin/intel-add-target.sh --help       # approve a candidate (owner)
 ```
 

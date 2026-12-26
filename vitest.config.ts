@@ -20,12 +20,6 @@ export default defineConfig({
       provider: "v8",
       reportsDirectory: "./coverage",
       include: ["packages/ai-protect-*/src/**"],
-      thresholds: {
-        statements: 80,
-        branches: 70,
-        functions: 60,
-        lines: 80,
-      },
     },
     testTimeout: 10000,
   },

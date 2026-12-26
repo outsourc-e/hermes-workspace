@@ -52,6 +52,7 @@ describe('fetchSessionHistory', () => {
     const res = await fetchSessionHistory('missing')
     expect(res.ok).toBe(false)
     expect(res.messages).toEqual([])
+    expect(res.error).toBe('gone')
   })
 })
 

@@ -151,7 +151,7 @@ Why: single command aggregating every other check — what the phone skill surfa
 
 The nightly product/technology intelligence agent has its own detailed battery
 **TP01–TP19**, documented in [test-product-intel.md](./test-product-intel.md), automated via
-`ops/bin/test-product-intel.sh` (mock-based, anytime-of-day safe).
+`ops/tests/test-product-intel.sh` (mock-based, anytime-of-day safe).
 
 | # | Test | One-line summary | Status |
 |---|---|---|---|
@@ -175,7 +175,7 @@ The nightly product/technology intelligence agent has its own detailed battery
 | TP18 | Real-model supervised DEEP | night window only — pending first night run | ⏳ scheduled |
 | TP19 | Approval loop E2E | owner reaction → add-target → profiled next cycle | ⏳ scheduled |
 
-First full automated pass: **17/17 PASS on 2026-08-26** (`ops/bin/test-product-intel.sh`).
+First full automated pass: **17/17 PASS on 2026-08-26** (`ops/tests/test-product-intel.sh`).
 Negative additions to the N-table: NP1–NP8 in test-product-intel.md.
 
 ---
@@ -184,7 +184,7 @@ Negative additions to the N-table: NP1–NP8 in test-product-intel.md.
 
 Vice-CEO layer over the fleet. Own battery **CS01–CS14** in
 [test-chief-of-staff.md](./test-chief-of-staff.md), automated via
-`ops/bin/test-chief-of-staff.sh`. Highlights:
+`ops/tests/test-chief-of-staff.sh`. Highlights:
 
 | # | Test | Summary | Status |
 |---|---|---|---|
@@ -207,7 +207,7 @@ Vice-CEO layer over the fleet. Own battery **CS01–CS14** in
 Registration of all fleet identities at Buzz under their original names, the bash kanban
 wrapper, and the approvals→board sync have their own battery **TB01–TB06 / TK01–TK06 /
 TS01–TS07 / TN1**, documented in [test-buzz-kanban.md](./test-buzz-kanban.md), automated via
-`ops/bin/test-buzz-kanban.sh` (mock-based, anytime-of-day safe).
+`ops/tests/test-buzz-kanban.sh` (mock-based, anytime-of-day safe).
 
 | Series | Covers | Status |
 |---|---|---|
@@ -241,7 +241,7 @@ Checks primary+fallback `model-check --completion`, 3× `run-night-agent.sh` dry
 
 ## K. Slack 1:1 mirror to AI Protect Slack #hermes-agents (2026-09-07)
 Every Hermes agent now posts 1:1 to Buzz **and** Slack #hermes-agents via `ops/lib/notify-slack.sh` (webhook or bot token, fire-and-forget, never fails the night job).
-Battery **S01–S13** in `ops/bin/test-slack-hermes.sh` (mock-based, anytime-of-day safe, `curl` mocked, no live Slack required):
+Battery **S01–S13** in `ops/tests/test-slack-hermes.sh` (mock-based, anytime-of-day safe, `curl` mocked, no live Slack required):
 
 | # | Test | One-line summary |
 |---|---|---|
@@ -259,7 +259,7 @@ Battery **S01–S13** in `ops/bin/test-slack-hermes.sh` (mock-based, anytime-of-
 | S12 | Fleet-health | title `Fleet Health $TODAY` |
 | S13 | DRYRUN guard | Slack outside Buzz `DRYRUN` block |
 
-Setup: `ops/secrets/slack.env` (`SLACK_HERMES_AGENTS_WEBHOOK_URL` or bot token, mode 600) — see `.env.example` and `ops/secrets/slack.env.example`. First pass: **13/13 PASS** (`ops/bin/test-slack-hermes.sh`).
+Setup: `ops/secrets/slack.env` (`SLACK_HERMES_AGENTS_WEBHOOK_URL` or bot token, mode 600) — see `.env.example` and `ops/secrets/slack.env.example`. First pass: **13/13 PASS** (`ops/tests/test-slack-hermes.sh`).
 
 ## Cadence
 
@@ -297,9 +297,9 @@ workspace plist that failed `plutil -lint`.
 
 | Series | Battery | Covers |
 |---|---|---|
-| SR01–SR12 | `ops/bin/test-scout-radar.sh` (+ `ops/tests/fixtures/mock-hermes-scout.sh`) | `run-night-agent.sh`: unknown-agent/window/lock refusals (64/5/8), list substitution, empty-list rc=3, digest validator rc=11, crash rc=10, timeout rc=9, mock E2E, live Twenty list (SKIP when down), preflight degrade |
-| FH01–FH07 | `ops/bin/test-fleet-health.sh` (+ `mock-hermes-fleet.sh`) | window/lock refusals, L1 matrix + `health.json` keys, tailnet SKIP default, TAILNET_OPTIONAL probe, L2 degrade keeps L1, L2 accept replaces |
-| OS01–OS08 | `ops/bin/test-ops-schedules.sh` | plist XML validity, repo/installed sync, no `run-server` refs, tailscale-alive + stale supervisor absent, `net.env` localhost, entrypoint scripts exist, workspace job exit 0 |
+| SR01–SR12 | `ops/tests/test-scout-radar.sh` (+ `ops/tests/fixtures/mock-hermes-scout.sh`) | `run-night-agent.sh`: unknown-agent/window/lock refusals (64/5/8), list substitution, empty-list rc=3, digest validator rc=11, crash rc=10, timeout rc=9, mock E2E, live Twenty list (SKIP when down), preflight degrade |
+| FH01–FH07 | `ops/tests/test-fleet-health.sh` (+ `mock-hermes-fleet.sh`) | window/lock refusals, L1 matrix + `health.json` keys, tailnet SKIP default, TAILNET_OPTIONAL probe, L2 degrade keeps L1, L2 accept replaces |
+| OS01–OS08 | `ops/tests/test-ops-schedules.sh` | plist XML validity, repo/installed sync, no `run-server` refs, tailscale-alive + stale supervisor absent, `net.env` localhost, entrypoint scripts exist, workspace job exit 0 |
 
 Vitest UI/data-layer coverage (B2/B3, all new 2026-10-13, mocked `fetch`):
 `src/lib/cron-api.test.ts` (job/run normalization, `ops:`-agnostic shapes,
