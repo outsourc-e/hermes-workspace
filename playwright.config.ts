@@ -1,12 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Playwright for AI Protect — tuned for your Apple M2 Max + installed Chrome 151 + Antigravity built-in browser
- * - Uses your installed Chrome at /Applications/Google Chrome.app (not bundled Chromium) so Gemini Nano flags propagate
- * - Loads extension via --load-extension=apps/extension
- * - For Antigravity: set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH if needed, or use chrome channel
+ * Playwright for AI Protect.
+ * - Uses Playwright's bundled Chromium by default (portable across machines).
+ * - Opt in to an installed browser with E2E_CHANNEL=chrome or
+ *   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/browser (e.g. for Gemini Nano flags).
+ * - The spec is gated behind AI_PROTECT_E2E; the webServer only boots when that is set.
  */
-const chromePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const e2eChannel = process.env.E2E_CHANNEL;
+const e2eExecutablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -19,11 +21,9 @@ export default defineConfig({
   use: {
     trace: "on-first-retry",
     screenshot: "only-on-failure",
-    // Use installed Chrome so Nano model (22GB) is shared
-    channel: "chrome" as any,
-    // launchOptions executablePath fallback for Antigravity built-in browser debugging via 9222
+    ...(e2eChannel ? { channel: e2eChannel } : {}),
     launchOptions: {
-      executablePath: chromePath,
+      ...(e2eExecutablePath ? { executablePath: e2eExecutablePath } : {}),
       args: [
         "--enable-features=OptimizationGuideOnDeviceModel,PromptAPIForGeminiNano,PromptAPIForGeminiNanoMultilingual",
         "--disable-features=Translate",
@@ -37,10 +37,17 @@ export default defineConfig({
   },
   projects: [
     {
-      name: "chromium-m2max",
-      use: { ...devices["Desktop Chrome"], channel: "chrome" as any },
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
     },
   ],
-  // Web server for manual e2e: pnpm dev serves workspace at 3001, extension test page at 3001/__ai-protect-test
-  webServer: undefined, // start manually: pnpm dev  then pnpm exec playwright test --project=chromium-m2max
+  // Keep in sync with the spec's AI_PROTECT_E2E gate so a no-op run never starts Vite.
+  webServer: process.env.AI_PROTECT_E2E
+    ? {
+        command: "pnpm dev",
+        url: "http://127.0.0.1:3001", // vite.config.ts default; server binds loopback only
+        reuseExistingServer: true,
+        timeout: 120_000,
+      }
+    : undefined,
 });

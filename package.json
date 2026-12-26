@@ -34,7 +34,7 @@
     "format": "prettier --write .",
     "check": "prettier --check . && eslint",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test --project=chromium-m2max"
+    "test:e2e": "playwright test --project=chromium"
   },
   "dependencies": {
     "@base-ui/react": "^1.1.0",
@@ -51,7 +51,7 @@
     "dotenv": "^18.0.4",
     "marked": "^17.0.1",
     "motion": "^12.29.2",
-    "playwright": "^1.58.2",
+    "playwright": "^1.64.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-joyride": "^2.9.3",
