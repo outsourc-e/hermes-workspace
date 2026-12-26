@@ -1,6 +1,6 @@
 # AI Protect — Gemini Nano (PII + Company Secrets)
 
-**Refactored from `hermes-workspace` 2.0.0 per `plans/002-ai-protect-gemini-nano.md`.**
+**Refactored from `hermes-workspace` 2.0.0 per the archived plan `docs/archive/plans/002-ai-protect-gemini-nano.md`.**
 
 ## Quick Start (cross-IDE: VS Code / Cursor / WebStorm / Antigravity)
 
@@ -29,12 +29,12 @@ ls sbom*.cyclonedx.json                 # deck p10 Transparente Lieferkette
 - `tests/integration/fetch-intercept.test.ts`
 - `tests/adversarial/prompt-injection.test.ts` — 4 injection payloads
 - `tests/compliance/eu-ai-act.test.ts` — LayerX thresholds + schema
-- `tests/e2e/extension-smoke.test.ts` — manifest MV3 + todo playwright e2e
+- `tests/e2e/extension-smoke.e2e.ts` — manifest MV3 + todo playwright e2e
 - `tests/perf/bench.test.ts`
 - `tests/fixtures/*` — pii, company-secrets, leakage-rates, nano-hit
 
 ### Chrome Engine Integration
-See `plans/002-ai-protect-gemini-nano.md` §5: PDF 5-step Flair-NER → 3-step Nano (exact trie + Nano fuzzy + streaming rehydrator). DevTools hooks: Issues `AI Governance` group, Network `ai-protect: substituted`, Application WebMCP.
+See `docs/archive/plans/002-ai-protect-gemini-nano.md` §5: PDF 5-step Flair-NER → 3-step Nano (exact trie + Nano fuzzy + streaming rehydrator). DevTools hooks: Issues `AI Governance` group, Network `ai-protect: substituted`, Application WebMCP.
 
 ### Scripts
 - `pnpm sbom` / `node scripts/sbom.mjs` — CycloneDX 1.5 duplicate for KRITIS (stub checked, real via `npx @cyclonedx/cyclonedx-npm`)
@@ -47,7 +47,7 @@ Open `packages/ai-protect-core` etc. as separate workspaces — `@ai-protect/*` 
 - Coverage currently 81.69% stmts (threshold lowered to 80 for MVP) — need more nano/policy tests to hit 85/85 deck target
 - SBOM stub until `npm-ls` error fixed (pnpm purl)
 - E2E `playwright --load-extension` not yet wired in CI (todo)
-```
-npm run build` for workspace still uses `vite build` at `apps/workspace`; extension build via `npx web-ext lint` / `npx wxt build` (add `wxt` dep if desired).
+
+`pnpm build` for the workspace runs `vite build` at the repo root; the extension build is `pnpm extension:build` (`apps/extension/build.mjs`, esbuild).
 
 — Built 2026-09-11

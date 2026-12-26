@@ -25,7 +25,7 @@
 
 - 🤖 **Hermes Agent Integration** — Direct gateway connection with real-time SSE streaming
 - 🎨 **8-Theme System** — Official, Classic, Slate, Mono — each with light and dark variants
-- 🔒 **Security Hardened** — Auth middleware on all API routes, CSP headers, exec approval prompts
+- 🔒 **Security Hardened** — Loopback-first server, per-route auth guards (`HERMES_PASSWORD`), CSP, sandboxed previews
 - 📱 **Mobile-First PWA** — Full feature parity on any device via Tailscale
 - ⚡ **Live SSE Streaming** — Real-time agent output with tool call rendering
 - 🧠 **Memory & Skills** — Browse, search, and edit agent memory; explore 2,000+ skills
@@ -68,18 +68,22 @@
 curl -fsSL https://raw.githubusercontent.com/outsourc-e/hermes-workspace/main/install.sh | bash
 ```
 
-This installs `hermes-agent` from PyPI, clones this repo, sets up `.env`, and installs deps. Then:
+This installs `hermes-agent` via Nous's upstream installer (pinned to v1.1.1
+with SHA-256 verification), clones this repo, sets up `.env`
+(`API_SERVER_ENABLED=true`), and installs deps. Then, in one terminal:
 
 ```bash
-hermes gateway run                  # terminal 1
-cd ~/hermes-workspace && pnpm dev   # terminal 2
+cd ~/hermes-workspace && pnpm dev
 ```
 
-Open http://localhost:3001. That's it.
+Open http://localhost:3001. That's it. `pnpm dev` starts Vite on
+`127.0.0.1:3001` and auto-starts the Hermes gateway (`hermes gateway run`, or
+uvicorn against a source checkout) when one is installed and none is already
+running. Set `HERMES_AGENT_SKIP_AUTO_START=true` to manage the gateway yourself.
 
 ---
 
-### Already running `hermes-agent`? Attach the workspace to it
+### Attaching to an existing gateway
 
 If you already have `hermes-agent` installed (via Nous's installer, `pip install`, systemd, Docker, etc.) and it's serving the gateway at `http://<host>:8642`, you don't need to reinstall anything — just point the workspace at it.
 
@@ -144,39 +148,41 @@ Hermes Workspace works with any OpenAI-compatible backend. If your backend also 
 - **An OpenAI-compatible backend** — local, self-hosted, or remote
 - **Optional:** Python 3.11+ if you want to run a Hermes gateway locally
 
-#### Step 1: Start your backend
+#### Step 1: Configure a backend
 
 Point Hermes Workspace at any backend that supports:
 
 - `POST /v1/chat/completions`
 - `GET /v1/models` recommended
 
-Example Hermes gateway setup (from scratch):
+Example Hermes gateway setup (from scratch) — configure a provider once; `pnpm dev` starts the gateway for you:
 
 ```bash
 # Install hermes-agent via Nous's official installer
 curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash
 
-# Configure a provider + start the gateway
+# Configure a provider + model (starts nothing)
 hermes setup
-hermes gateway run
 ```
 
-Our one-liner installer (below) does both steps automatically. If you're using another OpenAI-compatible server, just note its base URL.
+Our one-liner installer (above) does installation automatically. If you're using another OpenAI-compatible server, just note its base URL.
 
-### Step 2: Install & Run Hermes Workspace
+### Step 2: Install & Run Hermes Workspace (single terminal)
 
 ```bash
-# In a new terminal
 git clone https://github.com/outsourc-e/hermes-workspace.git
 cd hermes-workspace
 pnpm install
 cp .env.example .env
 printf '\nHERMES_API_URL=http://127.0.0.1:8642\n' >> .env
-pnpm dev                   # Starts on http://localhost:3001
+pnpm dev                   # Starts on http://localhost:3001; auto-starts a local gateway
 ```
 
 > **Verify:** Open `http://localhost:3001` and complete the onboarding flow. First connect the backend, then verify chat works. If your gateway exposes Hermes APIs, advanced features appear automatically.
+
+### Optional: run the gateway yourself
+
+If you would rather manage the gateway process yourself, start `hermes gateway run` in a separate terminal and set `HERMES_AGENT_SKIP_AUTO_START=true` when running `pnpm dev` so Vite leaves it alone.
 
 ### Agent W Managed Companion
 
@@ -337,6 +343,12 @@ ANTHROPIC_API_KEY=sk-ant-...           # Claude
 
 Using **Ollama, LM Studio, or another local server**? No key needed — just point hermes-agent at your local endpoint via the onboarding flow.
 
+Also set a workspace password — the workspace container listens on `HOST=0.0.0.0` and the fail-closed startup guard refuses to start without it (Compose publishes the ports on host loopback only):
+
+```env
+HERMES_PASSWORD=your_password
+```
+
 > **Heads up:** `hermes-agent` needs to be able to reach _some_ model. If you don't configure any provider (API key or local server), chat will fail on first message.
 
 ### Step 2: Start the Services
@@ -364,7 +376,7 @@ Agent state (config, sessions, skills, memory, credentials) persists in the
 
 ### Step 3: Access the Workspace
 
-Open `http://localhost:3001` and complete the onboarding.
+Open `http://localhost:3000` and complete the onboarding. (Docker Compose publishes the workspace on host port 3000 and the agent gateway on 8642, both on `127.0.0.1`.)
 
 > **Verify:** Check the Docker logs for `[gateway] Connected to Hermes` — this confirms the workspace successfully connected to the agent.
 
@@ -415,7 +427,7 @@ does by default) or an existing gateway on another host.
 
 ## 📱 Install as App (Recommended)
 
-Hermes Workspace is a **Progressive Web App (PWA)** — install it for the full native app experience with no browser chrome, keyboard shortcuts, and offline support.
+Hermes Workspace is a **Progressive Web App (PWA)** — install it for the full native app experience with no browser chrome and keyboard shortcuts. (No offline cache: stale service workers are unregistered on load.)
 
 ### 🖥️ Desktop (macOS / Windows / Linux)
 
@@ -551,22 +563,27 @@ Features pending cloud infrastructure:
 
 ### 🔒 Security
 
-- Auth middleware on all API routes
-- CSP headers via meta tags
-- Path traversal prevention on file/memory routes (real-path boundary check, not string prefix)
-- Rate limiting on endpoints
-- Fail-closed startup guard: refuses to bind non-loopback without `HERMES_PASSWORD`
-- Session cookies: `HttpOnly` + `SameSite=Strict` + `Secure` (in production)
-- Optional password protection for web UI
+- Auth guards on every API handler except the `POST /api/auth` login endpoint; enforced when `HERMES_PASSWORD` is set
+- With `HERMES_PASSWORD` unset, executing/start routes (`/api/terminal-*`, `/api/session-send`, `/api/start-*`, file delete, memory, ping) allow local peers only (loopback, Tailscale `100.x`, `10.x`, `192.168.x`)
+- Unknown peer IP fails closed: 401 on guarded routes, 429 on rate-limited routes
+- CSP via meta tag; previewed HTML served with `Content-Security-Policy: sandbox` + `X-Content-Type-Options: nosniff`
+- Path traversal prevention on file/memory routes (real-path boundary check, not string prefix); uploads strip path components from client filenames; memory writes are `.md`-only
+- Per-peer rate limiting (login 5/min, files 30/min, terminal-stream 10/min, terminal-input 600/min)
+- Fail-closed startup guard on `server-entry.js`: refuses to bind a non-loopback `HOST` without `HERMES_PASSWORD` (bypass only via `HERMES_ALLOW_INSECURE_REMOTE=1`, not recommended)
+- Loopback first: `pnpm dev` binds `127.0.0.1:3001`; `server-entry.js` defaults to `HOST=127.0.0.1`; Docker Compose publishes `127.0.0.1:3000` and `127.0.0.1:8642`
+- Session cookies: `HttpOnly` + `SameSite=Strict` + `Secure` in production (`COOKIE_SECURE` overrides); session store file mode 0600; password compared with timing-safe SHA-256
+- Optional password protection (`HERMES_PASSWORD`) — the single auth switch
 
 **Key env vars for remote / Docker deployments:**
 
-- `HERMES_PASSWORD` — required whenever `HOST ≠ 127.0.0.1`
+- `HERMES_PASSWORD` — required whenever `HOST ≠ 127.0.0.1` (including the Docker container, which runs `HOST=0.0.0.0`; Compose still only publishes on host loopback)
 - `COOKIE_SECURE=1` — force the `Secure` cookie flag when terminating HTTPS at a proxy
 - `COOKIE_SECURE=0` — required for plain HTTP LAN access on `HOST=0.0.0.0` so the browser will actually send the auth cookie
 - `TRUST_PROXY=1` — trust `x-forwarded-for` / `x-real-ip` (only set behind a sanitizing reverse proxy)
 - `HERMES_DASHBOARD_TOKEN` — explicit bearer for dashboard API (preferred over the legacy HTML-scrape fallback)
 - `HERMES_ALLOW_INSECURE_REMOTE=1` — bypass the fail-closed guard (not recommended)
+
+Remote exposure is opt-in: `pnpm dev -- --host` (or a non-loopback `HOST` for `server-entry.js`) plus `HERMES_PASSWORD`. There is no `AllowedHosts`/CORS wildcard.
 
 See `.env.example` for the full list. Credits to [@kiosvantra](https://github.com/kiosvantra) for the security audit surfacing #121–#125.
 

@@ -117,7 +117,7 @@
 
 ### 1.8 Settings Screens (`/settings`, `/settings/providers`)
 
-- **Settings dialog** — centralized configuration panel
+- **Settings screen** — centralized configuration panel (the legacy settings dialog was collapsed into the `/settings` route)
 - **Providers screen** — manage AI provider connections
 - **Provider wizard** — guided setup for new providers
 
@@ -130,9 +130,6 @@
 | Endpoint             | Method | Description                                                                      |
 | -------------------- | ------ | -------------------------------------------------------------------------------- |
 | `/api/send-stream`   | POST   | Main streaming chat endpoint — routes to enhanced Hermes or portable OpenAI mode |
-| `/api/send`          | POST   | Non-streaming chat send                                                          |
-| `/api/sessions/send` | POST   | Session-specific send                                                            |
-| `/api/chat-events`   | GET    | SSE chat event stream                                                            |
 | `/api/history`       | GET    | Chat history retrieval                                                           |
 
 ### 2.2 Sessions
@@ -143,7 +140,6 @@
 | `/api/sessions`                        | POST   | Create new session                    |
 | `/api/sessions`                        | PATCH  | Update session (rename)               |
 | `/api/sessions`                        | DELETE | Delete session                        |
-| `/api/sessions/$sessionKey/status`     | GET    | Session status                        |
 | `/api/sessions/$sessionKey/active-run` | GET    | Active run for session                |
 | `/api/session-status`                  | GET    | Session connection status             |
 
@@ -250,12 +246,6 @@
 - **code-block** — syntax-highlighted code with copy
 - **prompt-input** — chat input component
 - **tool** — tool call display
-- **tool-indicator** — tool execution status
-- **thinking** — thinking/reasoning block
-- **thinking-indicator** — animated thinking state
-- **typing-indicator** — typing animation
-- **text-shimmer** — text loading shimmer effect
-- **scroll-button** — scroll-to-bottom control
 
 ### 3.3 Feature Components
 
@@ -264,10 +254,6 @@
 - **chat-panel-toggle** — show/hide chat panel
 - **command-palette** — global `⌘K` command palette
 - **slash-command-menu** — `/` command autocomplete in chat
-- **attachment-button** — file attachment trigger
-- **attachment-preview** — attached file preview
-- **export-menu** — export chat as Markdown/JSON/Text
-- **context-meter** — token usage visualization
 - **mode-selector** — preset mode selection
 - **save-mode-dialog** / **apply-mode-dialog** / **rename-mode-dialog** / **manage-modes-modal** — full mode management UI
 - **model-suggestion-toast** — smart model recommendations
@@ -277,15 +263,12 @@
 - **connection-overlay** — full-screen connection status
 - **connection-startup-screen** — initial loading/connection screen
 - **backend-unavailable-state** — offline fallback UI
-- **hermes-health-banner** — gateway health indicator
 - **hermes-reconnect-banner** — reconnection prompt
 - **error-boundary** — React error boundary
 - **error-toast** — error notification
-- **loading-indicator** — generic loading state
 - **logo-loader** — branded loading animation
 - **status-indicator** — colored status dots
 - **empty-state** — empty content placeholder
-- **theme-toggle** — light/dark theme switcher
 
 ### 3.4 Navigation & Layout
 
@@ -297,24 +280,21 @@
 
 ### 3.5 Specialized Components
 
-- **memory-viewer/** — MemoryFileList, MemorySearch, MemoryEditor, MemoryPreview
 - **file-explorer/** — file-explorer-sidebar, file-preview-dialog
-- **terminal/** — terminal-panel, terminal-workspace, debug-panel, mobile-terminal-input
+- **terminal/** — terminal-workspace, debug-panel, mobile-terminal-input (terminal-panel.tsx lives in `src/components/`)
 - **inspector/** — inspector-panel, activity-store
-- **usage-meter/** — usage-meter, usage-meter-compact, usage-details-modal, context-alert-modal
+- **usage-meter/** — context-alert-modal (legacy usage-meter components removed)
 - **search/** — search-modal, search-input, search-results, search-result-item, quick-actions
-- **settings-dialog/** — settings-dialog
-- **onboarding/** — hermes-onboarding, onboarding-wizard, onboarding-tour, tour-steps, setup-step-content, provider-select-step
-- **agent-chat/** — AgentChatModal, AgentChatHeader, AgentChatInput, AgentChatMessages
+- **settings/** — settings-sidebar (the settings dialog collapsed into the `/settings` route)
+- **onboarding/** — hermes-onboarding, onboarding-tour, tour-steps
+- **agent-swarm/** — pixel-avatar, agent-behaviors
+- **agent-view/** — agent-progress
 - **avatars/** — user-avatar, assistant-avatar
 - **auth/** — login-screen
 
 ### 3.6 Provider & Model Components
 
 - **provider-logo** — provider brand logos
-- **provider-model-icon** — model-specific icons
-- **agent-avatar** — AI agent avatar
-- **agent-card** — agent info card
 
 ---
 
@@ -373,18 +353,19 @@
 | Variable               | Description                                        |
 | ---------------------- | -------------------------------------------------- |
 | `HERMES_API_URL`       | Backend API URL (default: `http://127.0.0.1:8642`) |
-| `HERMES_PASSWORD`      | Optional password protection for web UI            |
+| `HERMES_PASSWORD`      | Single auth switch; required for non-loopback `HOST` |
 | `HERMES_WORKSPACE_DIR` | Workspace root directory (default: `~/.hermes`)    |
 | `HERMES_AGENT_PATH`    | Path to hermes-agent directory                     |
 | `HERMES_DEFAULT_MODEL` | Default model override                             |
-| `HERMES_ALLOWED_HOSTS` | Allowed hosts (default: `.ts.net`)                 |
+| `HOST`                 | Bind address (default: `127.0.0.1`)                |
+| `TRUST_PROXY`          | Trust `x-forwarded-for` / `x-real-ip` (default off) |
+| `COOKIE_SECURE`        | Override the session cookie `Secure` flag          |
 | `ANTHROPIC_API_KEY`    | Anthropic API key passthrough (optional)           |
 | `OPENAI_API_KEY`       | OpenAI API key passthrough (optional)              |
 | `OPENROUTER_API_KEY`   | OpenRouter API key passthrough (optional)          |
 | `GOOGLE_API_KEY`       | Google Gemini API key passthrough (optional)       |
 | `HERMES_API_TOKEN`     | Auth token for gateway API_SERVER_KEY              |
-| `BEARER_TOKEN`         | Bearer token for backend auth                      |
-| `PORT`                 | Server port (default: 3002 dev, 3000 prod)         |
+| `PORT`                 | Server port (default: 3001 dev, 3000 prod)         |
 
 ### 4.6 Hermes Config Management
 
@@ -412,9 +393,8 @@
 
 ### 5.2 Chat Event Bus
 
-- Server-side event bus for real-time updates
-- SSE broadcasting to all connected clients
-- Chat events: chunk, done, error, thinking, tool calls
+- In-process event bus (`src/server/chat-event-bus.ts`); `send-stream` publishes chunk/done/error/thinking/tool events
+- The former `/api/events` and `/api/chat-events` SSE routes (and their subscribers) were removed; clients read the `send-stream` response stream directly
 
 ### 5.3 Run Store (Persistence)
 
@@ -447,16 +427,16 @@
 
 ### 5.7 Hermes Agent Auto-Start
 
-- Auto-detects sibling `hermes-agent/` directory
-- Resolves Python virtualenv (`.venv`, `venv`, system `python3`)
-- Spawns uvicorn with health polling (15 attempts, 1s interval)
+- Auto-detects candidate `hermes-agent/` directories or the Nous-installed `hermes` binary (respects `HERMES_AGENT_PATH`)
+- Resolves Python virtualenv (`.venv`, `venv`, `~/.hermes/venv`, system `python3`) for source checkouts
+- Spawns `hermes gateway run` (or `uvicorn webapi.app:app --host 127.0.0.1 --port 8642` fallback) from `pnpm dev`, with health polling (15 attempts, 1 s)
+- Skipped when `HERMES_AGENT_SKIP_AUTO_START=true` or when `HERMES_API_URL` points at a non-local endpoint
 - Reads `~/.hermes/.env` for agent configuration
 
-### 5.8 Workspace Daemon (Optional)
+### 5.8 Workspace API Proxy (Optional)
 
-- Separate workspace daemon process on port 3099
-- Auto-restart with exponential backoff (max 20 retries)
-- Provides workspace-level APIs (checkpoints, agents, etc.)
+- `vite.config.ts` proxies `/workspace-api/*` to `http://127.0.0.1:3099` for an external workspace service
+- No in-repo workspace daemon process; the earlier daemon plumbing was removed
 
 ---
 
@@ -664,7 +644,7 @@ Web Audio API synthesized sounds (no audio files):
 ### 10.1 Local Development
 
 ```bash
-pnpm dev  # Vite dev server with HMR on port 3002
+pnpm dev  # Vite dev server with HMR on 127.0.0.1:3001
 ```
 
 ### 10.2 Production Build
@@ -682,8 +662,7 @@ pnpm build && pnpm start  # Node.js server on port 3000
 
 ### 10.4 Auto-Start Features
 
-- Hermes agent auto-start from sibling directory
-- Workspace daemon auto-start with crash recovery
+- Hermes agent auto-start from `pnpm dev` (candidate directories or `hermes` binary)
 - Port fallback detection (8642 → 8643)
 
 ---

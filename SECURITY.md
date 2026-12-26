@@ -30,8 +30,8 @@ We will acknowledge your report within 48 hours and aim to provide a fix within 
 - API routes and Hermes communication
 - Authentication and session management
 - Client-side data handling and rendering
-- Exec approval and human-in-the-loop controls
-- Browser proxy and screenshot endpoints
+- Conductor supervised-mode prompt directives (advisory only)
+- Preview-file and gateway proxy endpoints
 
 ## Out of Scope
 
@@ -39,52 +39,110 @@ We will acknowledge your report within 48 hours and aim to provide a fix within 
 - Third-party dependencies (report to the respective maintainer)
 - Social engineering attacks
 
-## Security Measures (v3.0.0+)
+## Security Model
 
-**Authentication**
+Hermes Workspace is a high-privilege local control plane (terminals, files,
+agent control). It is loopback-first by default and fails closed when it cannot
+identify the peer.
 
-- All API routes require authentication as of v3.0.0
-- Session tokens use timing-safe comparison to prevent timing attacks
-- httpOnly + SameSite=Strict cookies
-- Token revocation on logout
+### Authentication — one switch: `HERMES_PASSWORD`
 
-**Network**
+- API routes under `src/routes/api/` guard their handlers with
+  `isAuthenticated()` or `requireLocalOrAuth()`, with a single exception:
+  `POST /api/auth` (the login endpoint itself).
+- When `HERMES_PASSWORD` is set, `isAuthenticated()` requires a valid
+  `hermes-auth` session cookie. Password checks hash both inputs with SHA-256
+  and compare with `timingSafeEqual`, add a 1 s delay on failure, and are rate
+  limited to 5 attempts/minute per peer.
+- When `HERMES_PASSWORD` is unset, `isAuthenticated()` returns `true` (open data
+  routes for local-only use). Executing/starting routes (`/api/terminal-input`,
+  `/api/terminal-stream`, `/api/terminal-resize`, `/api/terminal-close`,
+  `/api/session-send`, `/api/start-hermes`, `/api/start-all`, `/api/memory`,
+  `/api/ping`) and the `/api/files` delete action use `requireLocalOrAuth()`,
+  which then allows only local peers.
+- "Local peer" (`isLocalRequest()`) means loopback (`127.0.0.1`, `::1`,
+  `::ffff:127.0.0.1`, `localhost`), Tailscale `100.x.x.x`, or `10.x` /
+  `192.168.x.x`. `x-forwarded-for` / `x-real-ip` are honored only when
+  `TRUST_PROXY=1`; otherwise a client could spoof local classification.
+- Peer resolution fails closed: `getRequestIp()` and `getClientIp()` return
+  `null` when the socket peer is unknown (the Node entry attaches
+  `remoteAddress`). Callers reject unknown peers — 401 on guarded routes, 429
+  on rate-limited routes — and never fall into one shared global bucket.
+- Session tokens: 32 random bytes, 30-day TTL, stored in
+  `~/.hermes/workspace-sessions.json` (file mode 0600, directory 0700).
+  Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`, and `Secure` in
+  production (`COOKIE_SECURE=0|1` overrides).
 
-- `Access-Control-Allow-Origin` restricted to localhost — no wildcard CORS
-- Browser proxy and screenshot endpoints locked to same-origin only
-- Rate limiting on high-risk endpoints (file access, debug, exec)
+### Network
 
-**Data & File Access**
+- Loopback first: `pnpm dev` binds `127.0.0.1:3001`; `node server-entry.js`
+  defaults to `HOST=127.0.0.1` port `3000`; Docker Compose publishes
+  `127.0.0.1:3000` and `127.0.0.1:8642`.
+- Fail-closed startup guard (`server-entry.js`): refuses to listen on a
+  non-loopback `HOST` unless `HERMES_PASSWORD` is set (explicit bypass:
+  `HERMES_ALLOW_INSECURE_REMOTE=1`, not recommended).
+- No CORS headers are emitted (`Access-Control-Allow-Origin` is absent); the
+  API is same-origin only.
+- Per-peer in-memory sliding-window rate limits (keyed by peer IP): login
+  5/min, `/api/files` POST 30/min, `/api/terminal-stream` 10/min,
+  `/api/terminal-input` 600/min per IP+session.
+- State-changing requests without a JSON `Content-Type` are rejected with 415
+  (`requireJsonContentType`) on the routes that call it (auth, terminal,
+  memory writes, files JSON actions, session sends, and others).
 
-- Path traversal prevention on all file and memory routes (`ensureWorkspacePath()`)
-- `.md`-only restriction on memory write routes
-- No API keys or secrets ever exposed to client-side code
-- Hermes tokens are server-side only
-- Diagnostic output scrubbed of sensitive data
+### Data & File Access
 
-**Agent Safety**
+- `/api/files` resolves every path with `ensureWorkspacePath()` — `path.resolve`
+  plus a `path.relative` containment check (not a string-prefix check).
+- Uploads strip client-controlled path components from multipart filenames
+  (`path.basename`) and reject empty/`.`/`..` names with 400; delete refuses
+  empty/`.`/`..` targets with 400 and never falls back to `rm -rf` when `trash`
+  fails (returns 500).
+- Memory writes are `.md`-only, reject absolute/traversal paths, and verify
+  containment under the memory root (400 on violation).
+- `/api/preview-file` serves only allowlisted prefixes, caps at 5 MB, and adds
+  `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
+- OAuth token routes require auth, write `auth.json` with mode 0600, and do
+  not echo the access token back to the client.
+- Secret values stay server-side: `HERMES_API_TOKEN` is read only in server
+  modules and is not returned by `/api/hermes-config`, whose provider status
+  masks key values with `maskKey()`.
 
-- Exec approval workflow — sensitive Hermes exec commands require explicit human approval via in-UI modal
-- Skills security scanning — every skill from the marketplace is scanned for suspicious patterns before install
+### Agent Safety
 
-**Configuration**
+- **Supervised mode is a prompt-level directive only.** When enabled for a
+  Conductor mission, the spawn prompt appends "Supervised mode is enabled.
+  Require approval before each task." There is no approval gate, approval
+  store, or approval modal in the application.
+- Skill install/search routes require auth and proxy to the gateway; this
+  codebase does not scan or gate skills itself.
 
-- Environment files are gitignored
-- Config endpoints redact credentials in responses
-- Example configs use placeholder keys only
+### Configuration
+
+- Environment files (`.env`, `.env.*`) are gitignored; only `.env.example` is
+  tracked.
+- Example configs use placeholder values only.
 
 ## Security Audit Passes
 
-### SEC-3 (2026-02-25)
+### 2026-12-25 — fail-closed auth, upload traversal, network exposure sweep
 
-- Completed full API audit for auth coverage; no new private route auth gaps found (`/api/config-get`, `/api/debug-analyze`, `/api/context-usage`, `/api/paths` verified authenticated).
-- Added CSRF content-type enforcement (`requireJsonContentType`) to remaining POST handlers, including auth and terminal management endpoints.
-- Tightened rate limiting to 10 requests/minute per IP (sliding window) on high-risk endpoints:
-  - `/api/terminal-input`
-  - `/api/terminal-stream`
-  - `/api/restart`
-  - `/api/update-check` (POST)
-  - `/api/update-check` (POST)
+- Auth: `getRequestIp` / `isLocalRequest` / `getClientIp` fail closed on an
+  unknown peer; `verifyPassword` compares SHA-256 digests with
+  `timingSafeEqual`; terminal/session/start routes uniformly use
+  `requireLocalOrAuth`; OAuth device-code and poll-token are guarded;
+  `auth.json` is written 0600; token echo removed.
+- Files: upload filename basename + invalid-name 400; delete rejects
+  root/relative targets; `trash` failure returns 500 instead of `rm -rf`.
+- Network: vite dev server and the uvicorn fallback bind `127.0.0.1`; Docker
+  Compose publishes host ports on loopback; `install.sh` pins `hermes-agent`
+  v1.1.1 with installer SHA-256 verification; `docker/agent/Dockerfile` pins
+  the same ref.
+- Preview: `/api/preview-file` adds `Content-Security-Policy: sandbox` and
+  `X-Content-Type-Options: nosniff`.
+- Removed: `/api/events` SSE route, dead approvals store, and 2 s approval
+  polling.
 
 ## Supported Versions
 

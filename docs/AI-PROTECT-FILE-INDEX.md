@@ -1,13 +1,13 @@
 # AI Protect — Clickable File Index (M2 Max 64GB + Chrome 151 + Antigravity)
 
 > All paths are absolute `file://` for Cmd+Click in VS Code / Antigravity / Cursor. Relative `./` also works.
-> Generated 2026-09-11 — covers `plans/002`, `packages/ai-protect-*`, `apps/extension`, `tests/*`, `scripts/*`, configs.
+> Generated 2026-09-11 — covers the archived 002 plan, `packages/ai-protect-*`, `apps/extension`, `tests/*`, `scripts/*`, configs.
 
 ## Root
 - [hermes-workspace/](file:///Users/andreasnahrgang/hermes-workspace) — `hermes-workspace:1`
 
 ## Plan & Docs
-- [plans/002-ai-protect-gemini-nano.md](file:///Users/andreasnahrgang/hermes-workspace/plans/002-ai-protect-gemini-nano.md) — `plans/002-ai-protect-gemini-nano.md:1`
+- [docs/archive/plans/002-ai-protect-gemini-nano.md](file:///Users/andreasnahrgang/hermes-workspace/docs/archive/plans/002-ai-protect-gemini-nano.md) — `docs/archive/plans/002-ai-protect-gemini-nano.md:1`
 - [docs/ai-protect/README.md](file:///Users/andreasnahrgang/hermes-workspace/docs/ai-protect/README.md) — `docs/ai-protect/README.md:1`
 - [.antigravity/README.md](file:///Users/andreasnahrgang/hermes-workspace/.antigravity/README.md) — `.antigravity/README.md:1`
 - [docs/ops/intel/knowledge-base/own-products.md](file:///Users/andreasnahrgang/hermes-workspace/docs/ops/intel/knowledge-base/own-products.md) — `own-products.md:67` AI-Protect baseline
@@ -19,7 +19,7 @@
 - [package.json](file:///Users/andreasnahrgang/hermes-workspace/package.json) — `package.json:9` scripts `test:live`, `nano:check` etc.
 - [tsconfig.json](file:///Users/andreasnahrgang/hermes-workspace/tsconfig.json) — `tsconfig.json:30` aliases `@ai-protect/*`
 - [vitest.config.ts](file:///Users/andreasnahrgang/hermes-workspace/vitest.config.ts) — `vitest.config.ts:1`
-- [playwright.config.ts](file:///Users/andreasnahrgang/hermes-workspace/playwright.config.ts) — `playwright.config.ts:1` uses `Chrome 151` at `/Applications/Google Chrome.app`
+- [playwright.config.ts](file:///Users/andreasnahrgang/hermes-workspace/playwright.config.ts) — `playwright.config.ts:1` bundled Chromium default; `E2E_CHANNEL` / `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` opt-in
 - [.vscode/launch.json](file:///Users/andreasnahrgang/hermes-workspace/.vscode/launch.json) — `launch.json:1` Antigravity attach 9222
 - [.vscode/tasks.json](file:///Users/andreasnahrgang/hermes-workspace/.vscode/tasks.json) — `tasks.json:1`
 - [.vscode/settings.json](file:///Users/andreasnahrgang/hermes-workspace/.vscode/settings.json) — `settings.json:1`
@@ -73,7 +73,7 @@
 - [tests/integration/fetch-intercept.test.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/integration/fetch-intercept.test.ts) — `fetch-intercept.test.ts:1`
 - [tests/adversarial/prompt-injection.test.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/adversarial/prompt-injection.test.ts) — `prompt-injection.test.ts:1` injection-neutral
 - [tests/compliance/eu-ai-act.test.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/compliance/eu-ai-act.test.ts) — `eu-ai-act.test.ts:1` LayerX thresholds
-- [tests/e2e/extension-smoke.test.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/e2e/extension-smoke.test.ts) — `extension-smoke.test.ts:1` MV3 + todo playwright
+- [tests/e2e/extension-smoke.e2e.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/e2e/extension-smoke.e2e.ts) — `extension-smoke.e2e.ts:1` MV3 + gated playwright e2e
 - [tests/live/nano-live.test.ts](file:///Users/andreasnahrgang/hermes-workspace/tests/live/nano-live.test.ts) — `nano-live.test.ts:1` `skipIf(!LanguageModel)` live on M2 Max
 
 ## Fixtures
@@ -89,9 +89,7 @@
 - [scripts/sbom.mjs](file:///Users/andreasnahrgang/hermes-workspace/scripts/sbom.mjs) — `sbom.mjs:1` CycloneDX 1.5
 
 ## SBOMs & Coverage
-- [sbom.cyclonedx.json](file:///Users/andreasnahrgang/hermes-workspace/sbom.cyclonedx.json) — `sbom.cyclonedx.json:1`
-- [sbom-core.cyclonedx.json](file:///Users/andreasnahrgang/hermes-workspace/sbom-core.cyclonedx.json)
-- [sbom-extension.cyclonedx.json](file:///Users/andreasnahrgang/hermes-workspace/sbom-extension.cyclonedx.json)
+- CycloneDX 1.5 SBOMs are generated, gitignored outputs of `pnpm sbom` (`scripts/sbom.mjs`)
 - [coverage/index.html](file:///Users/andreasnahrgang/hermes-workspace/coverage/index.html) — after `pnpm exec vitest run --coverage`
 
 ## How to use (Antigravity / VS Code / Cursor)
