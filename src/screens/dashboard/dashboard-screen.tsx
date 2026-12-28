@@ -12,8 +12,10 @@ import {
 } from 'recharts'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Moon02Icon, Sun02Icon } from '@hugeicons/core-free-icons'
+import { formatRelativeTime } from './lib/formatters'
 import type { ReactNode } from 'react'
 import type { HermesSession } from '@/server/hermes-api'
+import type { FleetAgent } from '@/server/fleet-status'
 import { chatQueryKeys } from '@/screens/chat/chat-queries'
 import { getUnavailableReason } from '@/lib/feature-gates'
 import { useFeatureAvailable } from '@/hooks/use-feature-available'
@@ -666,6 +668,76 @@ function SessionRow({
   )
 }
 
+// ── Fleet Status Card ────────────────────────────────────────────
+
+function FleetStatusCard({
+  palette,
+}: {
+  palette: ReturnType<typeof readDashboardPalette>
+}) {
+  const fleetQuery = useQuery({
+    queryKey: ['dashboard', 'fleet-status'],
+    queryFn: async () => {
+      const res = await fetch('/api/fleet-status')
+      if (!res.ok) return [] as Array<FleetAgent>
+      const data = (await res.json()) as { agents?: Array<FleetAgent> }
+      return data.agents ?? []
+    },
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  })
+  const agents = fleetQuery.data ?? []
+
+  return (
+    <GlassCard title="Fleet Status" accentColor={palette.accent} noPadding>
+      <div className="py-1">
+        {agents.length === 0 ? (
+          <div className="py-8 text-center text-xs text-neutral-400">
+            No fleet health data yet
+          </div>
+        ) : (
+          agents.map((agent) => {
+            const status = String(agent.status).toUpperCase()
+            const color =
+              status === 'PASS'
+                ? palette.success
+                : status === 'FAIL'
+                  ? palette.danger
+                  : status === 'SKIP'
+                    ? palette.muted
+                    : palette.warning
+            return (
+              <div
+                key={agent.name}
+                className="flex items-center gap-3 px-5 py-2.5"
+              >
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: color }}
+                />
+                <span className="flex-1 truncate text-[13px] font-medium text-ink">
+                  {agent.name}
+                </span>
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                  style={{ background: alpha(color, 0.12), color }}
+                >
+                  {agent.status}
+                </span>
+                <span className="w-16 text-right text-[10px] tabular-nums text-muted">
+                  {formatRelativeTime(agent.lastRun ?? agent.lastSeen ?? 0, {
+                    justNowLabel: '—',
+                  })}
+                </span>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </GlassCard>
+  )
+}
+
 // ── Main Dashboard ───────────────────────────────────────────────
 
 export function DashboardScreen() {
@@ -890,6 +962,9 @@ export function DashboardScreen() {
           <SkillsWidget palette={palette} />
         </div>
       </div>
+
+      {/* ── Fleet Status ── */}
+      <FleetStatusCard palette={palette} />
 
       {/* ── Recent Sessions (minimal) ── */}
       {sessionsAvailable ? (

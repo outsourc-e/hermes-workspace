@@ -69,6 +69,7 @@ import {
 import { useChatMeasurements } from './hooks/use-chat-measurements'
 import { useChatHistory } from './hooks/use-chat-history'
 import { useRealtimeChatHistory } from './hooks/use-realtime-chat-history'
+import { useRealtimeEvents } from './hooks/use-realtime-events'
 import { useSmoothStreamingText } from './hooks/use-smooth-streaming-text'
 import { useStreamingMessage } from './hooks/use-streaming-message'
 import { useActiveRunCheck } from './hooks/use-active-run-check'
@@ -259,9 +260,15 @@ export function ChatScreen({
     activeExists,
     sessionsReady: sessionsQuery.isSuccess,
     queryClient,
-    // shortcut: 5s poll is the only external-message pickup until W9 realtime bus.
+    // shortcut: SSE covers own sends; poll covers external sessions.
     historyRefetchInterval: sseConnectionState === 'connected' ? 30_000 : 5_000,
     portableMode: isPortableMode,
+  })
+
+  useRealtimeEvents({
+    friendlyId: portableChatFriendlyId,
+    sessionKey: isPortableMode ? 'main' : sessionKeyForHistory,
+    enabled: !isRedirecting,
   })
 
   // Keep the waiting-state ref in sync with the resolved session key

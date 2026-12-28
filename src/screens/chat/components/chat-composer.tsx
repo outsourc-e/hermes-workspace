@@ -41,6 +41,11 @@ import {
 } from '@/components/prompt-kit/prompt-input'
 import { SlashCommandMenu } from '@/components/slash-command-menu'
 import { useSettings } from '@/hooks/use-settings'
+import {
+  selectPrivacyGuard,
+  useChatSettingsStore,
+} from '@/hooks/use-chat-settings'
+import { applyPiiGuard } from '@/lib/pii-guard'
 import { MOBILE_TAB_BAR_OFFSET } from '@/components/mobile-tab-bar'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 import { Button } from '@/components/ui/button'
@@ -743,6 +748,7 @@ function ChatComposerComponent({
   } | null>(null)
   const [focusAfterSubmitTick, setFocusAfterSubmitTick] = useState(0)
   const { settings: composerSettings } = useSettings()
+  const privacyGuard = useChatSettingsStore(selectPrivacyGuard)
   const chatNavMode =
     (composerSettings.mobileChatNavMode as
       | 'dock'
@@ -1368,6 +1374,11 @@ function ChatComposerComponent({
     [addAttachments, disabled, resetDragState],
   )
 
+  const guardedMessage = useMemo(
+    () => applyPiiGuard(value.trim(), privacyGuard),
+    [privacyGuard, value],
+  )
+
   const handleSubmit = useCallback(() => {
     if (disabled) return
     if (submittingRef.current) return
@@ -1376,7 +1387,7 @@ function ChatComposerComponent({
       pendingSubmitAfterAttachmentsRef.current = true
       return
     }
-    const body = value.trim()
+    const body = guardedMessage.text
     if (body.length === 0 && attachments.length === 0) return
     submittingRef.current = true
     const attachmentPayload = attachments.map((attachment) => ({
@@ -1407,6 +1418,7 @@ function ChatComposerComponent({
     clearDraft,
     disabled,
     focusPrompt,
+    guardedMessage,
     onSubmit,
     reset,
     setComposerAttachments,
@@ -1454,6 +1466,15 @@ function ChatComposerComponent({
   const slashCommandQuery = useMemo(() => readSlashCommandQuery(value), [value])
   const isSlashMenuOpen =
     slashCommandQuery !== null && !disabled && !isSlashMenuDismissed
+  const piiMaskedBadge =
+    guardedMessage.substitutions > 0 ? (
+      <span
+        className="inline-flex items-center rounded-full border border-primary-200 dark:border-primary-700 px-1.5 py-0.5 text-[10px] font-medium text-primary-500 whitespace-nowrap"
+        title="Privacy guard masks PII in this message before sending"
+      >
+        PII masked ({guardedMessage.substitutions})
+      </span>
+    ) : null
 
   const handleClearDraft = useCallback(() => {
     reset()
@@ -1963,7 +1984,8 @@ function ChatComposerComponent({
               />
 
               {/* Right side: stop / send / mic */}
-              <div className="shrink-0">
+              <div className="flex shrink-0 items-center gap-1">
+                {piiMaskedBadge}
                 {isLoading ? (
                   <button
                     type="button"
@@ -2629,6 +2651,7 @@ function ChatComposerComponent({
                 </div>
               </div>
               <div className="ml-1 flex shrink-0 items-center gap-0.5 md:gap-1">
+                {piiMaskedBadge}
                 {voiceInput.isSupported || voiceRecorder.isSupported ? (
                   <PromptInputAction
                     tooltip={

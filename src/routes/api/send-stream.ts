@@ -7,6 +7,7 @@ import {
   unregisterActiveSendRun,
 } from '../../server/send-run-tracker'
 import { getChatMode } from '../../server/gateway-capabilities'
+import { publishChatEvent } from '../../server/chat-event-bus'
 import { appendLocalMessage, ensureLocalSession, getLocalMessages, touchLocalSession } from '../../server/local-session-store'
 import { getDiscoveredModels, getLocalProviderDef } from '../../server/local-provider-discovery'
 import {
@@ -140,6 +141,25 @@ export const Route = createFileRoute('/api/send-stream')({
         let unregisterTimer: ReturnType<typeof setTimeout> | null = null
         let streamTimeoutTimer: ReturnType<typeof setTimeout> | null = null
         const abortController = new AbortController()
+        let chatEventStarted = false
+        let chatEventFinished = false
+        const publishLifecycleEvent = (
+          type: 'message_start' | 'message_done' | 'message_error',
+          sessionId: string,
+        ) => {
+          if (type === 'message_start') {
+            if (chatEventStarted) return
+            chatEventStarted = true
+          } else {
+            if (chatEventFinished) return
+            chatEventFinished = true
+          }
+          publishChatEvent('chat', {
+            type,
+            sessionId,
+            timestamp: Date.now(),
+          })
+        }
         let closeStream = () => {
           streamClosed = true
         }
@@ -203,6 +223,7 @@ export const Route = createFileRoute('/api/send-stream')({
                   sessionKey: portableSessionKey,
                   friendlyId: portableFriendlyId,
                 })
+                publishLifecycleEvent('message_start', portableSessionKey)
 
                 try {
                   const userContent = buildMultimodalContent(
@@ -301,6 +322,7 @@ export const Route = createFileRoute('/api/send-stream')({
                       ],
                     },
                   })
+                  publishLifecycleEvent('message_done', portableSessionKey)
                   closeStream()
                 } catch (err) {
                   if (!streamClosed) {
@@ -309,6 +331,7 @@ export const Route = createFileRoute('/api/send-stream')({
                       sessionKey: portableSessionKey,
                       runId,
                     })
+                    publishLifecycleEvent('message_error', portableSessionKey)
                     closeStream()
                   }
                 }
@@ -388,9 +411,7 @@ export const Route = createFileRoute('/api/send-stream')({
               }
 
               let startedSent = false
-              // In enhanced mode, the HTTP stream response delivers all events
-              // directly to useStreamingMessage, so publishChatEvent is skipped to
-              // prevent useRealtimeChatHistory from creating duplicate bubbles.
+              publishLifecycleEvent('message_start', sessionKey)
               await streamChat(
                 sessionKey,
                 {
@@ -645,6 +666,7 @@ export const Route = createFileRoute('/api/send-stream')({
                         sessionKey: sessionKeyFromEvent,
                         runId,
                       })
+                      publishLifecycleEvent('message_error', sessionKeyFromEvent)
                       closeStream()
                       return
                     }
@@ -656,6 +678,7 @@ export const Route = createFileRoute('/api/send-stream')({
                         runId,
                       }
                       sendEvent('done', translated)
+                      publishLifecycleEvent('message_done', sessionKeyFromEvent)
                       closeStream()
                     }
                   },
@@ -666,6 +689,7 @@ export const Route = createFileRoute('/api/send-stream')({
               streamTimeoutTimer = setTimeout(() => {
                 if (!streamClosed) {
                   sendEvent('error', { message: 'Stream timeout' })
+                  publishLifecycleEvent('message_error', sessionKey)
                   closeStream()
                 }
               }, SEND_STREAM_RUN_TIMEOUT_MS)
@@ -677,6 +701,7 @@ export const Route = createFileRoute('/api/send-stream')({
                   message: errorMsg,
                   sessionKey,
                 })
+                publishLifecycleEvent('message_error', sessionKey)
                 closeStream()
               }
             }

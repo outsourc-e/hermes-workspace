@@ -54,6 +54,11 @@ export type ChatSettings = {
    */
   soundOnChatComplete: boolean
   use24HourTime: boolean
+  /**
+   * Mask PII/secrets in outgoing chat messages with deterministic
+   * substitutions before they are sent. Off by default.
+   */
+  privacyGuard: boolean
 }
 
 type ChatSettingsState = {
@@ -74,6 +79,7 @@ function defaultChatSettings(): ChatSettings {
     sidebarHoverExpand: false,
     soundOnChatComplete: false,
     use24HourTime: false,
+    privacyGuard: false,
   }
 }
 
@@ -148,6 +154,10 @@ export function selectChatWidth(state: ChatSettingsState): ChatWidth {
 
 export function selectSidebarHoverExpand(state: ChatSettingsState): boolean {
   return state.settings.sidebarHoverExpand
+}
+
+export function selectPrivacyGuard(state: ChatSettingsState): boolean {
+  return state.settings.privacyGuard
 }
 
 /**

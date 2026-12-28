@@ -706,6 +706,18 @@ function ChatDisplaySection() {
           />
         </SettingsRow>
         <SettingsRow
+          label="Privacy guard"
+          description="Mask PII and secrets in outgoing messages before they are sent."
+        >
+          <Switch
+            checked={chatSettings.privacyGuard}
+            onCheckedChange={(checked) =>
+              updateChatSettings({ privacyGuard: checked })
+            }
+            aria-label="Privacy guard"
+          />
+        </SettingsRow>
+        <SettingsRow
           label="Enter key behavior"
           description={
             chatSettings.enterBehavior === 'newline'
