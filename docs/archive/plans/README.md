@@ -2,7 +2,7 @@
 
 - `001-ai-agent-discovery-service.md` — AI Agent Discovery Service plan (not implemented)
 - `002-ai-protect-gemini-nano.md` — AI Protect on Gemini Nano build plan
-- `agent-detector/` — Go Bifrost agent-detector prototype (PLAN.md + plugin/)
+- `agent-detector/` — Go Bifrost agent-detector plan (PLAN.md; the plugin code now lives as a maintained tool in `ops/agent-detector/`)
 
 ---
 

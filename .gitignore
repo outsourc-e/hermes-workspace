@@ -166,3 +166,6 @@ temp_*.py
 # Playwright outputs
 playwright-report/
 test-results/
+
+# agent-detector binary (built by scripts/build-agent-detector.sh)
+ops/agent-detector/bin/

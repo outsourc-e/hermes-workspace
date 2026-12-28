@@ -15,6 +15,10 @@ import {
   probeGateway,
 } from './gateway-capabilities'
 import {
+  reportGatewayConnectionFailure,
+  resolveGatewayUrl,
+} from './gateway-pool'
+import {
   deleteSession as deleteDashboardSession,
   getSession as getDashboardSession,
   getSessionMessages as getDashboardSessionMessages,
@@ -24,6 +28,24 @@ import {
 
 const _authHeaders = (): Record<string, string> =>
   BEARER_TOKEN ? { Authorization: `Bearer ${BEARER_TOKEN}` } : {}
+
+// Route through the optional gateway pool. Single-gateway deployments get
+// HERMES_API back unchanged. Only connection-level rejections rotate the pool;
+// mid-SSE-stream reader errors never pass through here.
+async function gatewayFetch(
+  path: string,
+  init?: RequestInit,
+): Promise<Response> {
+  const base = resolveGatewayUrl(HERMES_API)
+  try {
+    return await fetch(`${base}${path}`, init)
+  } catch (err) {
+    if ((err as Error | undefined)?.name !== 'AbortError') {
+      reportGatewayConnectionFailure(base)
+    }
+    throw err
+  }
+}
 
 console.log(`[hermes-api] Configured API: ${HERMES_API}`)
 
@@ -69,7 +91,7 @@ export type HermesConfig = {
 // ── Helpers ───────────────────────────────────────────────────────
 
 async function hermesGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${HERMES_API}${path}`, { headers: _authHeaders() })
+  const res = await gatewayFetch(path, { headers: _authHeaders() })
   if (!res.ok) {
     const body = await res.text().catch(() => '')
     throw new Error(`Hermes API ${path}: ${res.status} ${body}`)
@@ -78,7 +100,7 @@ async function hermesGet<T>(path: string): Promise<T> {
 }
 
 async function hermesPost<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${HERMES_API}${path}`, {
+  const res = await gatewayFetch(path, {
     method: 'POST',
     headers: { ..._authHeaders(), 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -91,7 +113,7 @@ async function hermesPost<T>(path: string, body?: unknown): Promise<T> {
 }
 
 async function hermesPatch<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${HERMES_API}${path}`, {
+  const res = await gatewayFetch(path, {
     method: 'PATCH',
     headers: { ..._authHeaders(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -104,7 +126,7 @@ async function hermesPatch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function hermesDeleteReq(path: string): Promise<void> {
-  const res = await fetch(`${HERMES_API}${path}`, {
+  const res = await gatewayFetch(path, {
     method: 'DELETE',
     headers: _authHeaders(),
   })
@@ -350,15 +372,12 @@ export async function streamChat(
   },
   opts: StreamChatOptions,
 ): Promise<void> {
-  const res = await fetch(
-    `${HERMES_API}/api/sessions/${sessionId}/chat/stream`,
-    {
-      method: 'POST',
-      headers: { ..._authHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: opts.signal,
-    },
-  )
+  const res = await gatewayFetch(`/api/sessions/${sessionId}/chat/stream`, {
+    method: 'POST',
+    headers: { ..._authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  })
 
   if (!res.ok) {
     const text = await res.text().catch(() => '')
@@ -463,7 +482,7 @@ export async function listModels(): Promise<{
 
 export async function isHermesAvailable(): Promise<boolean> {
   try {
-    const res = await fetch(`${HERMES_API}/health`, {
+    const res = await gatewayFetch('/health', {
       signal: AbortSignal.timeout(3000),
     })
     if (!res.ok) {

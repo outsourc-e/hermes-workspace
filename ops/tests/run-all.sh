@@ -23,6 +23,7 @@ SUITES=(
   "tests/test-cron-gate.sh"
   "tests/test-collect-pending.py"
   "tests/test-compose-env.sh"
+  "tests/test-agent-detector.sh"
 )
 pass=0; fail=0; failed_suites=()
 for s in "${SUITES[@]}"; do

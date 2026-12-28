@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  unregisterServiceWorkers,
-  wrapInlineScript,
-} from './__root'
+import { registerServiceWorker, wrapInlineScript } from './__root'
 
 describe('root runtime guards', () => {
   it('wraps inline scripts in a top-level try/catch', () => {
@@ -12,18 +9,25 @@ describe('root runtime guards', () => {
     expect(wrapped).toContain("console.error('Inline bootstrap script failed'")
   })
 
-  it('swallows getRegistrations rejections', async () => {
-    const getRegistrations = vi.fn().mockRejectedValue(new Error('boom'))
-    const unregister = vi.fn()
+  it('registers the service worker at root scope', async () => {
+    const register = vi.fn().mockResolvedValue(undefined)
 
     await expect(
-      unregisterServiceWorkers({
-        serviceWorker: { getRegistrations },
-        cachesApi: { keys: vi.fn().mockResolvedValue(['stale']), delete: unregister },
-      }),
+      registerServiceWorker({ serviceWorker: { register } }),
     ).resolves.toBeUndefined()
 
-    expect(getRegistrations).toHaveBeenCalledTimes(1)
-    expect(unregister).toHaveBeenCalledWith('stale')
+    expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' })
+  })
+
+  it('swallows service worker registration rejections', async () => {
+    const register = vi.fn().mockRejectedValue(new Error('boom'))
+
+    await expect(
+      registerServiceWorker({ serviceWorker: { register } }),
+    ).resolves.toBeUndefined()
+  })
+
+  it('does nothing when service workers are unavailable', async () => {
+    await expect(registerServiceWorker({})).resolves.toBeUndefined()
   })
 })

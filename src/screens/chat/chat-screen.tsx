@@ -1580,6 +1580,7 @@ export function ChatScreen({
 
   const flushRetryableMessages = useCallback(
     function flushRetryableMessages() {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       for (const message of finalDisplayMessages) {
         retryQueuedMessage(message, 'auto')
       }
@@ -1630,6 +1631,18 @@ export function ChatScreen({
       window.removeEventListener('hermes:health-restored', handleHealthRestored)
     }
   }, [flushRetryableMessages, handleRefetch])
+
+  useEffect(() => {
+    function handleOnline() {
+      retriedQueuedMessageKeysRef.current.clear()
+      flushRetryableMessages()
+    }
+
+    window.addEventListener('online', handleOnline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [flushRetryableMessages])
 
   const createSessionForMessage = useCallback(
     async (preferredFriendlyId?: string) => {

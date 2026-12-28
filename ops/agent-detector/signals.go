@@ -10,18 +10,18 @@ import (
 // Signals are the small, fixed-size features extracted on the hot path.
 // Never store stream payloads here — only scalars/IDs (AGENTS.md:115).
 type Signals struct {
-	UserAgent        string
-	VirtualKeyID     string
-	Model            string
-	Provider         schemas.ModelProvider
-	ToolChoice       string
-	Temperature      *float64
-	HasSystemPrompt  bool
-	MessageCount     int
-	MCPClientCount   int
-	ToolCallCount    int
-	RequestID        string
-	ObservedAt       time.Time
+	UserAgent       string                `json:"user_agent,omitempty"`
+	VirtualKeyID    string                `json:"virtual_key_id,omitempty"`
+	Model           string                `json:"model,omitempty"`
+	Provider        schemas.ModelProvider `json:"provider,omitempty"`
+	ToolChoice      string                `json:"tool_choice,omitempty"`
+	Temperature     *float64              `json:"temperature,omitempty"`
+	HasSystemPrompt bool                  `json:"has_system_prompt,omitempty"`
+	MessageCount    int                   `json:"message_count,omitempty"`
+	MCPClientCount  int                   `json:"mcp_client_count,omitempty"`
+	ToolCallCount   int                   `json:"tool_call_count,omitempty"`
+	RequestID       string                `json:"request_id,omitempty"`
+	ObservedAt      time.Time             `json:"observed_at,omitempty"`
 }
 
 // Verdict is the scored outcome attached to BifrostContext after PostLLMHook.
@@ -71,26 +71,35 @@ func enrichSignalsFromRequest(s *Signals, req *schemas.BifrostRequest) {
 	if req == nil || s == nil {
 		return
 	}
-	s.Model = req.Model
-	s.Provider = req.Provider
-	if req.Params != nil {
-		s.Temperature = req.Params.Temperature
-		if req.Params.ToolChoice != nil {
-			s.ToolChoice = string(*req.Params.ToolChoice)
-		}
-	}
-	// Chat messages
-	if req.ChatRequest != nil {
-		s.MessageCount = len(req.ChatRequest.Messages)
-		for _, m := range req.ChatRequest.Messages {
-			if m.Role == "system" && m.Content != nil {
+	s.Provider, s.Model, _ = req.GetRequestFields()
+	// Chat messages + params
+	if cr := req.ChatRequest; cr != nil {
+		s.MessageCount = len(cr.Input)
+		for _, m := range cr.Input {
+			if m.Role == schemas.ChatMessageRoleSystem && m.Content != nil {
 				s.HasSystemPrompt = true
 				break
 			}
 		}
-		if req.ChatRequest.Tools != nil {
-			s.ToolCallCount = len(req.ChatRequest.Tools)
+		if cr.Params != nil {
+			s.Temperature = cr.Params.Temperature
+			s.ToolChoice = toolChoiceString(cr.Params.ToolChoice)
+			s.ToolCallCount = len(cr.Params.Tools)
 		}
 	}
 	// MCP clients count if present on context is added by caller after extract
+}
+
+// toolChoiceString flattens ChatToolChoice ("auto", "required", or the struct type).
+func toolChoiceString(tc *schemas.ChatToolChoice) string {
+	if tc == nil {
+		return ""
+	}
+	if tc.ChatToolChoiceStr != nil {
+		return *tc.ChatToolChoiceStr
+	}
+	if tc.ChatToolChoiceStruct != nil {
+		return string(tc.ChatToolChoiceStruct.Type)
+	}
+	return ""
 }

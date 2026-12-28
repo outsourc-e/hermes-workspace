@@ -9,6 +9,7 @@ package agentdetector
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"sync/atomic"
@@ -24,6 +25,12 @@ type Plugin struct {
 	scorer *Scorer
 }
 
+var (
+	_ schemas.LLMPlugin           = (*Plugin)(nil)
+	_ schemas.HTTPTransportPlugin = (*Plugin)(nil)
+	_ schemas.MCPPlugin           = (*Plugin)(nil)
+)
+
 const PluginName = "agent-detector"
 
 // Init is called by server/plugins.go:InstantiatePlugin for builtin, or via
@@ -35,7 +42,10 @@ func Init(_ context.Context, raw any, logger schemas.Logger) (*Plugin, error) {
 		// Reuse the same helper builtins use: transports/bifrost-http/server/plugins.go:MarshalPluginConfig
 		// We do manual decode to avoid import cycle.
 		if m, ok := raw.(map[string]any); ok {
-			b, _ := marshalMap(m)
+			b, err := json.Marshal(m)
+			if err != nil {
+				return nil, fmt.Errorf("agent-detector: invalid config: %w", err)
+			}
 			var decoded Config
 			if err := decoded.UnmarshalJSON(b); err != nil {
 				return nil, fmt.Errorf("agent-detector: invalid config: %w", err)
@@ -108,7 +118,7 @@ func (p *Plugin) HTTPTransportPreHook(ctx *schemas.BifrostContext, req *schemas.
 
 	// Per-request header override (only when allowed)
 	if cfg.AllowPerRequestOverride != nil && *cfg.AllowPerRequestOverride {
-		if v := req.CaseInsensitiveHeaderLookup("x-bf-agent-block-override"); v == BlockModeObserve || v == BlockModeBlock {
+		if v := req.CaseInsensitiveHeaderLookup("x-bf-agent-block-override"); v == string(BlockModeObserve) || v == string(BlockModeBlock) {
 			ctx.SetValue(ctxKeyForcedMode, BlockMode(v))
 		}
 	}
@@ -165,7 +175,7 @@ func (p *Plugin) PreLLMHook(ctx *schemas.BifrostContext, req *schemas.BifrostReq
 				ctx.SetValue(ctxKeyVerdict, VerdictAgent)
 				ctx.SetValue(ctxKeyScore, pre)
 				ctx.SetValue(ctxKeyBlocked, true)
-				return nil, shortCircuitResponse(p.cfg.Load(), pre, VerdictAgent, "pre_llm"), nil
+				return nil, shortCircuitResponse(p.cfg.Load(), pre, VerdictAgent), nil
 			}
 		}
 	}
@@ -245,35 +255,24 @@ func shortCircuitError(cfg *Config, score float64, verdict Verdict) *schemas.Bif
 	if msg == "" {
 		msg = "Request flagged as automated agent traffic"
 	}
+	errType := "agent_blocked"
 	// Include score/verdict in ExtraFields so logging/otel can surface without parsing message.
 	return &schemas.BifrostError{
-		Type:       "agent_blocked",
-		Message:    msg,
+		Type:       &errType,
 		StatusCode: &code,
+		Error:      &schemas.ErrorField{Message: msg},
 		// Do not fallback — this is a policy decision, not a transient provider error.
 		AllowFallbacks: boolPtr(false),
 		ExtraFields: schemas.BifrostErrorExtraFields{
 			// RawResponse carries structured reason for the audit log writer (plugins/logging).
-			RawResponse: []byte(fmt.Sprintf(`{"agent_score":%.3f,"agent_verdict":"%s","agent_mode":"block"}`, score, verdict)),
+			RawResponse: map[string]any{"agent_score": score, "agent_verdict": string(verdict), "agent_mode": "block"},
 		},
 	}
 }
 
-func shortCircuitResponse(cfg *Config, score float64, verdict Verdict, stage string) *schemas.LLMPluginShortCircuit {
+func shortCircuitResponse(cfg *Config, score float64, verdict Verdict) *schemas.LLMPluginShortCircuit {
 	return &schemas.LLMPluginShortCircuit{
 		Response: nil,
 		Error:    shortCircuitError(cfg, score, verdict),
 	}
-}
-
-// marshalMap helper without importing transports lib.
-func marshalMap(m map[string]any) ([]byte, error) {
-	// Use sonic via stdlib fallback to avoid cycle.
-	// Minimal: use encoding/json for this helper — sonic not required here.
-	// Keep it simple to avoid extra deps.
-	b, err := sonic.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	return b, nil
 }

@@ -12,6 +12,7 @@ export default [
       'apps/extension/**',
       'server-entry.js',
       'scripts/generate-pwa-icons.js',
+      'public/**',
     ],
   },
 ]

@@ -217,35 +217,20 @@ export function wrapInlineScript(source: string): string {
   return `(() => {\n  try {\n${source}\n  } catch (error) {\n    console.error('Inline bootstrap script failed', error)\n  }\n})()`
 }
 
-type ServiceWorkerLike = {
-  getRegistrations: () => Promise<ReadonlyArray<{ unregister: () => boolean | Promise<boolean> | void | Promise<void> }>>
+type ServiceWorkerContainerLike = {
+  register: (
+    url: string,
+    options?: { scope?: string },
+  ) => Promise<unknown>
 }
 
-type CachesLike = {
-  keys: () => Promise<Array<string>>
-  delete: (name: string) => Promise<boolean> | boolean
-}
-
-export async function unregisterServiceWorkers({
+export async function registerServiceWorker({
   serviceWorker,
-  cachesApi,
 }: {
-  serviceWorker?: ServiceWorkerLike
-  cachesApi?: CachesLike
+  serviceWorker?: ServiceWorkerContainerLike
 }): Promise<void> {
-  await serviceWorker
-    ?.getRegistrations()
-    .then((registrations) =>
-      Promise.allSettled(
-        registrations.map((registration) => registration.unregister()),
-      ),
-    )
-    .catch(() => undefined)
-
-  await cachesApi
-    ?.keys()
-    .then((names) => Promise.allSettled(names.map((name) => cachesApi.delete(name))))
-    .catch(() => undefined)
+  if (!serviceWorker) return
+  await serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined)
 }
 
 function RootLayout() {
@@ -287,10 +272,12 @@ function RootLayout() {
       handleOnboardingCompleteChanged,
     )
 
-    void unregisterServiceWorkers({
-      serviceWorker: 'serviceWorker' in navigator ? navigator.serviceWorker : undefined,
-      cachesApi: 'caches' in window ? caches : undefined,
-    })
+    if (import.meta.env.PROD) {
+      void registerServiceWorker({
+        serviceWorker:
+          'serviceWorker' in navigator ? navigator.serviceWorker : undefined,
+      })
+    }
 
     return () => {
       window.removeEventListener('storage', handleStorage)
