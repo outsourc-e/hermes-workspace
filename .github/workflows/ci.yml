@@ -49,6 +49,11 @@ jobs:
             exit 1
           fi
 
+      - name: Compose config sanity
+        run: |
+          printf 'services:\n  hermes-agent:\n    env_file: !reset []\n  hermes-workspace:\n    env_file: !reset []\n' > /tmp/no-envfile.yml
+          docker compose -f docker-compose.yml -f docker-compose.dev.yml -f /tmp/no-envfile.yml --env-file .env.example config --quiet
+
   test:
     name: Run Tests
     runs-on: ubuntu-latest

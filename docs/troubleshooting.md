@@ -158,6 +158,30 @@ required; the fallback mode is expected.
 
 ---
 
+## 7. `docker compose` rejects `.env` ("key cannot be empty" / "unexpected character in variable name")
+
+**Symptom:** `docker compose up` — or opening the repo in a VS Code devcontainer, which starts the same stack — aborts with `failed to read .env: line N: key cannot be empty` or `unexpected character "\"" in variable name`, although `pnpm dev` (vite) loads the same file without complaint.
+
+**Cause:** docker compose reads the project `.env` twice with a strict dotenv parser — once for `${...}` interpolation and once per `env_file:` directive — and that parser rejects constructs the lenient ones accept. The patterns that bite:
+
+- a quoted value containing unescaped quotes of the same kind — `KEY="{"json": "inner"}"` or `KEY='it's'`
+- an unterminated quoted value
+
+**Fix:**
+
+- A value containing quotes of both kinds: store it **unquoted**. Compose, vite and node-dotenv all read an unquoted value verbatim to end of line: `SOME_API_KEY={"json":"as-is"}`.
+- A value with only one quote kind: wrap it in the *other* kind — `KEY="it's"` or `KEY='{"k":"v"}'`.
+- Do **not** escape inner quotes with backslashes (`KEY="a\"b"`) when node code reads the value via `dotenv`: dotenv only expands `\n`/`\r`, so `\"` stays literal — the value changes for node consumers even though compose accepts it.
+
+**Verify:**
+
+```bash
+docker compose config --quiet       # exercises both parse paths
+bash ops/tests/test-compose-env.sh  # OS12 battery: template + local .env
+```
+
+---
+
 ## Diagnostic bundle
 
 If nothing above helps, run this and share the output:

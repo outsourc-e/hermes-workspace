@@ -4,6 +4,8 @@
 # slack mirror (S), fleet gemma smoke, night-services regression (20 checks).
 # Mock-based suites are anytime-safe; fleet + night-services probe live
 # services (read-only) and need Docker + gateway + models up.
+# compose-env (OS12) validates .env/.env.example against docker compose's
+# strict dotenv parser (skips itself when Docker is unavailable).
 # Usage: bash ops/tests/run-all.sh [-v]   Exit: 0 all green, 1 any suite failed.
 set -u
 OPS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +22,7 @@ SUITES=(
   "tests/test-night-services.sh"
   "tests/test-cron-gate.sh"
   "tests/test-collect-pending.py"
+  "tests/test-compose-env.sh"
 )
 pass=0; fail=0; failed_suites=()
 for s in "${SUITES[@]}"; do

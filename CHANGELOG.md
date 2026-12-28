@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Tests** — hotspot coverage for SSE `currentEvent` reset (`src/server/hermes-api.test.ts`), stream failure abort (`use-streaming-message.test.ts`), gateway-api error mapping; hermetic ops fixtures (`mock-collect.py`, `mock-oneshot.py`) with `COLLECT_BIN`/`ONESHOT_BIN` seams.
 - **Extension workspace member** — `apps/extension/package.json` + README (`pnpm extension:build`); shared hook `src/hooks/use-sessions.ts` extracted for chat panel + workspace shell.
+- **Compose env guard (2026-12-28)** — new OS12 battery `ops/tests/test-compose-env.sh` and a CI "Compose config sanity" step validate `docker-compose.yml` (+ dev overlay) and the env template / local env file against docker compose's strict dotenv parser (skips itself without Docker); quoting rules documented in `docs/troubleshooting.md` §7.
 
 ### Changed
 - **Refactors** — settings dialog collapsed into `/settings` (`src/routes/settings/index.tsx`); shared helpers/theme-style/domain lists unified; extension manifest, content script and `managed_schema.json` synced with the shared LLM domain list; plans archived to `docs/archive/plans/` (index added); ops batteries moved from `ops/bin/` to `ops/tests/`; Playwright e2e portable (bundled Chromium default, `E2E_CHANNEL` / `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` opt-in, webServer only under `AI_PROTECT_E2E`); vitest coverage config honest (unforced thresholds dropped, package-scoped include retained).
