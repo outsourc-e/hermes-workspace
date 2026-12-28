@@ -25,20 +25,39 @@ We will acknowledge your report within 48 hours and aim to provide a fix within 
 - Third-party dependencies (report to the respective maintainer)
 - Social engineering attacks
 
-## Security Measures (v3.0.0+)
+## Security Measures
 
 **Authentication**
 
-- All API routes require authentication as of v3.0.0
-- Session tokens use timing-safe comparison to prevent timing attacks
-- httpOnly + SameSite=Strict cookies
-- Token revocation on logout
+- API routes enforce `isAuthenticated()` or `requireLocalOrAuth()` per handler,
+  not via global middleware; some routes are public. Check the route handler
+  for the effective check.
+- When `HERMES_PASSWORD` is set, `isAuthenticated()` requires a valid session
+  cookie. When it is unset, open data routes are allowed (the server binds
+  loopback by default), while `requireLocalOrAuth()` accepts local peers only.
+- Local peers are loopback (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`,
+  `localhost`), Tailscale `100.x.x.x`, and `10.x` / `192.168.x.x` LAN peers.
+  Forwarded headers are honored only when `TRUST_PROXY=1`; unknown peers fail
+  closed.
+- Password verification uses `timingSafeEqual`; session tokens are random
+  256-bit values with a 30-day TTL, stored in
+  `~/.hermes/workspace-sessions.json` (0600). Cookies are `HttpOnly`,
+  `SameSite=Strict`, `Path=/`, and `Secure` in production (`COOKIE_SECURE`
+  overrides).
 
 **Network**
 
-- `Access-Control-Allow-Origin` restricted to localhost — no wildcard CORS
-- Browser proxy and screenshot endpoints locked to same-origin only
-- Rate limiting on high-risk endpoints (file access, debug, exec)
+- The dev server (`pnpm dev`) binds `127.0.0.1`; `node server-entry.js` and the
+  Electron production server default to loopback. A non-loopback `HOST` is
+  refused unless `HERMES_PASSWORD` (or legacy `CLAUDE_PASSWORD`) is set, or
+  `HERMES_ALLOW_INSECURE_REMOTE=1` is explicitly set.
+- The workspace server does not emit CORS headers; browser access is
+  same-origin.
+- In-memory sliding-window rate limits (keyed by client IP where available)
+  apply to selected routes: login (5/min), `POST /api/files` (30/min), terminal
+  input (6000/min), terminal stream (240/min), transcription (20/min), update
+  actions (3/min), MCP hub search (60/min), and reservations (5/10 min). Limits
+  are best-effort and reset on restart.
 
 **Data & File Access**
 
@@ -50,14 +69,18 @@ We will acknowledge your report within 48 hours and aim to provide a fix within 
 
 **Agent Safety**
 
-- Exec approval workflow — sensitive Claude exec commands require explicit human approval via in-UI modal
-- Skills security scanning — every skill from the marketplace is scanned for suspicious patterns before install
+- Conductor "Supervised mode" is a prompt-level instruction only; the
+  workspace does not enforce an execution approval gate or modal.
+- Skill install/search routes require authentication; this workspace does not
+  scan or block skill code itself.
 
 **Configuration**
 
 - Environment files are gitignored
 - Config endpoints redact credentials in responses
 - Example configs use placeholder keys only
+- `install.sh` pins the Nous installer release and verifies its SHA-256 before
+  execution
 
 ## Security Audit Passes
 
@@ -65,12 +88,6 @@ We will acknowledge your report within 48 hours and aim to provide a fix within 
 
 - Completed full API audit for auth coverage; no new private route auth gaps found (`/api/config-get`, `/api/debug-analyze`, `/api/context-usage`, `/api/paths` verified authenticated).
 - Added CSRF content-type enforcement (`requireJsonContentType`) to remaining POST handlers, including auth and terminal management endpoints.
-- Tightened rate limiting to 10 requests/minute per IP (sliding window) on high-risk endpoints:
-  - `/api/terminal-input`
-  - `/api/terminal-stream`
-  - `/api/restart`
-  - `/api/update-check` (POST)
-  - `/api/update-check` (POST)
 
 ## Supported Versions
 
