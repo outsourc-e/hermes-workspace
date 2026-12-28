@@ -212,12 +212,13 @@ function isTrustedProxyEnabled(): boolean {
 }
 
 /**
- * Best-effort extraction of the peer IP, preferring the actual socket
- * address when available. Forwarded headers are only honored when
- * TRUST_PROXY is set — otherwise a client-controlled `x-forwarded-for`
- * could spoof local classification (#125).
+ * Extract the peer IP, preferring the actual socket address when available.
+ * Forwarded headers are only honored when TRUST_PROXY is set — otherwise a
+ * client-controlled `x-forwarded-for` could spoof local classification (#125).
+ *
+ * Returns null when the peer address is unknown so callers can fail closed.
  */
-export function getRequestIp(request: Request): string {
+export function getRequestIp(request: Request): string | null {
   if (isTrustedProxyEnabled()) {
     const forwarded = request.headers.get('x-forwarded-for')
     const first = forwarded?.split(',')[0]?.trim()
@@ -225,17 +226,19 @@ export function getRequestIp(request: Request): string {
     const real = request.headers.get('x-real-ip')?.trim()
     if (real) return real
   }
-  // Node's Request does not expose the socket; the adapter that constructs it
-  // (TanStack Start / undici) may attach `remoteAddress` under a well-known
-  // symbol. Fall back to loopback when nothing is available so we fail *safe*
-  // (no LAN/Tailscale bypass for unknown peers).
-  const maybeAddress = (request as unknown as { remoteAddress?: string })
-    .remoteAddress
-  return (maybeAddress && maybeAddress.trim()) || '127.0.0.1'
+  // Node's Request does not expose the socket. server-entry.js attaches
+  // `remoteAddress`; the Node adapter used in dev exposes `ip`.
+  const maybeAddress = request as unknown as {
+    remoteAddress?: string
+    ip?: string
+  }
+  const address = maybeAddress.remoteAddress ?? maybeAddress.ip
+  return address?.trim() || null
 }
 
 function isLocalRequest(request: Request): boolean {
   const ip = getRequestIp(request)
+  if (!ip) return false
   const localIPs = ['127.0.0.1', '::1', 'localhost', '::ffff:127.0.0.1']
   if (localIPs.includes(ip)) return true
   // Allow Tailscale (100.x.x.x) and private LAN ranges

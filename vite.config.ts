@@ -153,7 +153,7 @@ const config = defineConfig(({ mode, command }) => {
             'uvicorn',
             'webapi.app:app',
             '--host',
-            '0.0.0.0',
+            '127.0.0.1',
             '--port',
             '8642',
           ]
@@ -494,7 +494,7 @@ const config = defineConfig(({ mode, command }) => {
         'Cross-Origin-Embedder-Policy': 'credentialless',
       },
       // Force IPv4 — 'localhost' resolves to ::1 (IPv6) on Windows, breaking connectivity
-      host: '0.0.0.0',
+      host: '127.0.0.1',
       // Port precedence:
       //   1. --port CLI flag (wins, but we no longer hardcode it in package.json)
       //   2. $PORT env var (for containers, reverse proxies, WhatsApp bridge collisions, etc. — see #96)
@@ -504,7 +504,6 @@ const config = defineConfig(({ mode, command }) => {
       // of silently hopping to 3001+ so launchctl/service health matches the
       // actual listening socket.
       strictPort: true,
-      allowedHosts: true,
       watch: {
         ignored: [
           // NOTE: the generated TanStack route tree must NOT be added to this

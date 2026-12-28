@@ -18,7 +18,10 @@ set -euo pipefail
 REPO_URL="${REPO_URL:-https://github.com/outsourc-e/hermes-workspace.git}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/hermes-workspace}"
 GATEWAY_PORT="${GATEWAY_PORT:-8642}"
-NOUS_INSTALLER_URL="${NOUS_INSTALLER_URL:-https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh}"
+# Pinned to NousResearch/hermes-agent v1.1.2. Override NOUS_INSTALLER_URL only
+# together with NOUS_INSTALLER_SHA256 (e.g. when bumping the pin).
+NOUS_INSTALLER_URL="${NOUS_INSTALLER_URL:-https://raw.githubusercontent.com/NousResearch/hermes-agent/v1.1.2/scripts/install.sh}"
+NOUS_INSTALLER_SHA256="${NOUS_INSTALLER_SHA256:-3ed57075cda8a8301b3f39347852db0dbaad6fdd9c2f3c92c8719fd7b93cb084}"
 
 # ─── helpers ──────────────────────────────────────────────────────────────
 
@@ -141,13 +144,31 @@ ensure_path "$HOME/.local/bin"
 if command -v hermes &>/dev/null; then
   green "  hermes-agent already installed ✓ ($(command -v hermes))"
 else
-  yellow "  Delegating to: $NOUS_INSTALLER_URL"
-  if ! curl -fsSL "$NOUS_INSTALLER_URL" | bash; then
-    red "  Nous installer failed. See its output above for details."
-    red "  You can retry manually:"
-    red "    curl -fsSL $NOUS_INSTALLER_URL | bash"
+  yellow "  Downloading: $NOUS_INSTALLER_URL"
+  installer_tmp="$(mktemp)"
+  trap 'rm -f "$installer_tmp"' EXIT
+  if ! curl -fsSL "$NOUS_INSTALLER_URL" -o "$installer_tmp"; then
+    red "  Failed to download the Nous installer."
     exit 1
   fi
+  if command -v sha256sum &>/dev/null; then
+    installer_sha="$(sha256sum "$installer_tmp" | awk '{print $1}')"
+  else
+    installer_sha="$(shasum -a 256 "$installer_tmp" | awk '{print $1}')"
+  fi
+  if [[ "$installer_sha" != "$NOUS_INSTALLER_SHA256" ]]; then
+    red "  Checksum mismatch for Nous installer — refusing to run it."
+    red "    expected: $NOUS_INSTALLER_SHA256"
+    red "    got:      $installer_sha"
+    exit 1
+  fi
+  if ! bash "$installer_tmp"; then
+    red "  Nous installer failed. See its output above for details."
+    red "  Re-run this installer to retry, or see: $NOUS_INSTALLER_URL"
+    exit 1
+  fi
+  rm -f "$installer_tmp"
+  trap - EXIT
   # Nous typically installs `hermes` to ~/.hermes/bin or ~/.local/bin
   ensure_path "$HOME/.hermes/bin"
   ensure_path "$HOME/.local/bin"

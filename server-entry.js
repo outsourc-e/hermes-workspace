@@ -231,6 +231,8 @@ async function requestHandler(req, res) {
     body,
     duplex: 'half',
   })
+  // Expose the socket peer address to auth/rate-limit helpers.
+  request.remoteAddress = req.socket?.remoteAddress
 
   try {
     const response = await server.fetch(request)

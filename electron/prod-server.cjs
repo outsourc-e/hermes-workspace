@@ -97,6 +97,8 @@ async function main() {
             : undefined,
         duplex: 'half',
       })
+      // Expose the socket peer address to auth/rate-limit helpers.
+      webRequest.remoteAddress = req.socket?.remoteAddress
       const webResponse = await serverBuild.fetch(webRequest)
       const resHeaders = {}
       webResponse.headers.forEach((value, key) => {
