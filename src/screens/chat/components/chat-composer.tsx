@@ -21,6 +21,7 @@ import {
   useState,
 } from 'react'
 import { setLocalModelOverride } from '../chat-screen'
+import { resolveComposerInitialValue } from '../composer-prefill'
 import {
   MODEL_SWITCH_BLOCKED_TOAST,
   getZeroForkModelInfoFlags,
@@ -1097,9 +1098,10 @@ function ChatComposerComponent({
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const savedDraft = window.sessionStorage.getItem(draftStorageKey)
-    setValue(savedDraft ?? '')
-  }, [draftStorageKey])
+    const initial = resolveComposerInitialValue(draftStorageKey)
+    setValue(initial.value)
+    if (initial.fromPrefill) focusPrompt()
+  }, [draftStorageKey, focusPrompt])
 
   useEffect(() => {
     if (!isModelMenuOpen) return

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
+import { requestComposerPrefill } from '../chat/composer-prefill'
+import { buildSkillInvocationCommand } from './skill-invocation'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { Switch } from '@/components/ui/switch'
@@ -128,6 +131,7 @@ function resolveSkillSearchTier(
 
 export function SkillsScreen() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [tab, setTab] = useState<SkillsTab>('installed')
   const [searchInput, setSearchInput] = useState('')
   const [debouncedMarketplaceSearch, setDebouncedMarketplaceSearch] =
@@ -413,6 +417,12 @@ export function SkillsScreen() {
     }
   }
 
+  function runSkillInChat(skill: SkillSummary) {
+    requestComposerPrefill(buildSkillInvocationCommand(skill.name))
+    setSelectedSkill(null)
+    void navigate({ to: '/chat/$sessionKey', params: { sessionKey: 'new' } })
+  }
+
   function handleTabChange(nextTab: string) {
     const parsedTab: SkillsTab =
       nextTab === 'installed' ||
@@ -541,6 +551,7 @@ export function SkillsScreen() {
                 actionSkillId={actionSkillId}
                 tab="installed"
                 onOpenDetails={setSelectedSkill}
+                onRunInChat={runSkillInChat}
                 onInstall={(skillId) => runSkillAction('install', { skillId })}
                 onUninstall={(skillId) =>
                   runSkillAction('uninstall', { skillId })
@@ -593,6 +604,7 @@ export function SkillsScreen() {
                     : 'Start typing to search Skills Hub and other skill sources.',
                 }}
                 onOpenDetails={setSelectedSkill}
+                onRunInChat={runSkillInChat}
                 onInstall={(skillId) => {
                   const skill = hubQuery.data?.results.find(
                     (entry) => entry.id === skillId,
@@ -729,6 +741,14 @@ export function SkillsScreen() {
                   </code>
                 </p>
                 <div className="flex items-center gap-2">
+                  {selectedSkill.installed && selectedSkill.enabled ? (
+                    <Button
+                      size="sm"
+                      onClick={() => runSkillInChat(selectedSkill)}
+                    >
+                      Run in Chat
+                    </Button>
+                  ) : null}
                   {selectedSkill.installed ? (
                     <Button
                       variant="outline"
@@ -780,6 +800,7 @@ type SkillsGridProps = {
     description: string
   }
   onOpenDetails: (skill: SkillSummary) => void
+  onRunInChat: (skill: SkillSummary) => void
   onInstall: (skillId: string) => void
   onUninstall: (skillId: string) => void
   onToggle: (skillId: string, enabled: boolean) => void
@@ -945,6 +966,7 @@ function SkillsGrid({
   tab,
   emptyState,
   onOpenDetails,
+  onRunInChat,
   onInstall,
   onUninstall,
   onToggle,
@@ -1023,13 +1045,20 @@ function SkillsGrid({
               </div>
 
               <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onOpenDetails(skill)}
-                >
-                  Details
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onOpenDetails(skill)}
+                  >
+                    Details
+                  </Button>
+                  {skill.installed && skill.enabled ? (
+                    <Button size="sm" onClick={() => onRunInChat(skill)}>
+                      Run in Chat
+                    </Button>
+                  ) : null}
+                </div>
 
                 {tab === 'installed' ? (
                   <div className="flex items-center gap-2">

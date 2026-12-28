@@ -20,7 +20,9 @@
     "https://*.deepseek.com/*",
     "https://perplexity.ai/*",
     "https://qwen.ai/*",
-    "https://kimi.moonshot.cn/*"
+    "https://kimi.moonshot.cn/*",
+    "http://127.0.0.1:3001/*",
+    "http://127.0.0.1:3000/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.ts",

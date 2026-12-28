@@ -13,6 +13,7 @@ import {
   UserIcon,
   VolumeHighIcon,
 } from '@hugeicons/core-free-icons'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 import type * as React from 'react'
@@ -33,6 +34,7 @@ import { useSettings } from '@/hooks/use-settings'
 import { LOCALE_LABELS,  getLocale, setLocale } from '@/lib/i18n'
 import { THEMES, getTheme, isDarkTheme, setTheme } from '@/lib/theme'
 import { THEME_PREVIEWS, ThemeSwatch } from '@/screens/settings/shared/theme-previews'
+import { formatRelativeTime } from '@/screens/dashboard/lib/formatters'
 import { cn } from '@/lib/utils'
 import {
   getChatProfileDisplayName,
@@ -645,6 +647,68 @@ function _ProfileSection() {
 
 // ── Chat Display Section ────────────────────────────────────────────────
 
+type AiProtectAuditResponse = {
+  ok: boolean
+  events: Array<{
+    ts: number
+    kind: string
+    domain?: string
+    substitutions: number
+  }>
+  status: { lastEventAt: number | null; events24h: number; count: number }
+}
+
+function AiProtectExtensionRow() {
+  const { data, isError, isLoading } = useQuery({
+    queryKey: ['ai-protect-audit'],
+    queryFn: async (): Promise<AiProtectAuditResponse> => {
+      const res = await fetch('/api/ai-protect/audit')
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const body = (await res.json()) as AiProtectAuditResponse
+      if (body.ok !== true) throw new Error('Audit unavailable')
+      return body
+    },
+    refetchInterval: 30_000,
+    retry: false,
+  })
+
+  const status = data?.status
+  const lastEventAt = status?.lastEventAt ?? null
+  const active =
+    lastEventAt !== null && Date.now() - lastEventAt < 24 * 60 * 60 * 1000
+
+  let label = 'Inactive'
+  let tone = 'bg-primary-100 text-primary-600'
+  let detail = 'No audit receipts received from the browser extension yet.'
+  if (isLoading) {
+    label = 'Checking'
+    detail = 'Checking for browser extension receipts…'
+  } else if (isError) {
+    label = 'Unavailable'
+    tone = 'bg-red-100 text-red-700'
+    detail = 'Could not reach the AI-Protect audit endpoint.'
+  } else if (lastEventAt !== null) {
+    label = active ? 'Active' : 'Inactive'
+    tone = active
+      ? 'bg-emerald-100 text-emerald-700'
+      : 'bg-primary-100 text-primary-600'
+    detail = `Last receipt ${formatRelativeTime(lastEventAt)} · ${status?.events24h ?? 0} in 24h · ${status?.count ?? 0} total`
+  }
+
+  return (
+    <SettingsRow label="AI-Protect Extension" description={detail}>
+      <span
+        className={cn(
+          'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+          tone,
+        )}
+      >
+        {label}
+      </span>
+    </SettingsRow>
+  )
+}
+
 function ChatDisplaySection() {
   const { settings: chatSettings, updateSettings: updateChatSettings } =
     useChatSettingsStore()
@@ -717,6 +781,7 @@ function ChatDisplaySection() {
             aria-label="Privacy guard"
           />
         </SettingsRow>
+        <AiProtectExtensionRow />
         <SettingsRow
           label="Enter key behavior"
           description={
