@@ -881,6 +881,14 @@ PRs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
+## Sponsors
+
+![Exa logo](https://exa.imgix.net/site/brand/exa-mark-email.png)
+
+Sponsored by **Exa**, the search engine for AI. [Try Exa Search →](<https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_83e2bcd3e146635f84e95b4ee75338a3>)
+
+---
+
 ## 📄 License
 
 MIT — see [LICENSE](LICENSE) for details.
